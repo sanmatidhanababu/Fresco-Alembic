@@ -205,7 +205,7 @@ h1 {
 
 .hud-liquid-levels {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
   margin-top: 0.45rem;
 }
@@ -474,6 +474,19 @@ h1 {
 
 .tutorial-grid p + p {
   margin-top: 0.4rem;
+}
+
+.tutorial-grid ol {
+  margin: 0.4rem 0 0;
+  padding-left: 1.1rem;
+  color: #d0c8b3;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.tutorial-grid li + li {
+  margin-top: 0.25rem;
 }
 
 .tutorial-grid kbd {
