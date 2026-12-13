@@ -529,10 +529,36 @@ h1 {
 
 .results-panel[data-state="victory"] {
   border-color: rgb(165 214 169 / 65%);
+  animation: victory-result-glow 1.25s ease-out both;
 }
 
 .results-panel[data-state="failure"] {
   border-color: rgb(241 129 105 / 65%);
+  animation: failure-result-flash 0.8s ease-out both;
+}
+
+@keyframes victory-result-glow {
+  0% {
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
+  42% {
+    box-shadow: 0 0 2.4rem rgb(165 214 169 / 32%), 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
+  100% {
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
+}
+
+@keyframes failure-result-flash {
+  0% {
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
+  35% {
+    box-shadow: 0 0 2.4rem rgb(241 129 105 / 34%), 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
+  100% {
+    box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
+  }
 }
 
 .results-panel .eyebrow {
@@ -781,5 +807,11 @@ noscript {
 
   .game-container {
     height: 330px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .results-panel[data-state] {
+    animation: none;
   }
 }

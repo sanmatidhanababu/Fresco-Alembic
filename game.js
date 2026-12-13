@@ -101,6 +101,9 @@ const gameState = {
   pointer: { x: null, y: null },
   pulse: 0,
   lastFrameTime: null,
+  sceneTransitionRemaining: 0,
+  purificationBursts: [],
+  outcomeEffect: null,
 };
 
 const apparatus = {
@@ -560,6 +563,7 @@ function completeTutorial() {
   gameSession.paused = tutorialState.wasPaused;
   pausePanel.hidden = !gameSession.paused;
   gameState.lastFrameTime = null;
+  gameState.sceneTransitionRemaining = gameSession.paused ? 0 : 0.42;
   updateControlUI();
   updateHud();
   if (gameSession.paused) {
@@ -971,6 +975,7 @@ function updatePurificationState() {
 
 function updateDualPurificationState() {
   for (const route of apparatus.routes) {
+    const wasComplete = route.status === "complete";
     const stream = purifyLiquid({
       heat: route.heat,
       feedOpen: route.feedValve.open,
@@ -988,6 +993,14 @@ function updateDualPurificationState() {
       : route.feedValve.open && route.outletValve.open
         ? route.purity >= route.objective.targetPurity ? "isolating" : "warming"
         : route.flask.amount > 0 ? "collecting" : "ready";
+    if (!wasComplete && route.status === "complete") {
+      if (gameState.purificationBursts.length >= 4) gameState.purificationBursts.shift();
+      gameState.purificationBursts.push({
+        x: route.flask.x,
+        y: route.flask.y,
+        startedAt: gameState.elapsed,
+      });
+    }
   }
 
   purificationState.progress = apparatus.routes.reduce(
@@ -1051,6 +1064,7 @@ function triggerGameOver(reason) {
 
   gameSession.status = "lost";
   gameSession.resultReason = reason;
+  gameState.outcomeEffect = { type: "failure", startedAt: gameState.elapsed };
   statusElement.textContent = `Experiment lost · ${reason}`;
   statusElement.dataset.state = "error";
   canvas.style.cursor = "default";
@@ -1066,6 +1080,7 @@ function triggerPurificationSuccess() {
     && !apparatus.routes.every((route) => route.status === "complete")) return;
 
   gameSession.status = "won";
+  gameState.outcomeEffect = { type: "success", startedAt: gameState.elapsed };
   if (activeLevel.number === 1) {
     progressionState.level2Unlocked = true;
   } else {
@@ -1261,6 +1276,9 @@ function restartLevelTwo() {
   gameState.pointer.x = null;
   gameState.pointer.y = null;
   gameState.lastFrameTime = null;
+  gameState.sceneTransitionRemaining = 0;
+  gameState.purificationBursts = [];
+  gameState.outcomeEffect = null;
 
   purificationState.progress = 0;
   purificationState.purity = 0;
@@ -1306,6 +1324,9 @@ function restartLevelOne() {
   gameState.pointer.x = null;
   gameState.pointer.y = null;
   gameState.lastFrameTime = null;
+  gameState.sceneTransitionRemaining = 0.3;
+  gameState.purificationBursts = [];
+  gameState.outcomeEffect = null;
 
   for (const chamber of apparatus.chambers) {
     chamber.condensate = 0;
@@ -1378,6 +1399,7 @@ function updateGame(deltaTime) {
   const rules = getActiveGameRules();
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
+  gameState.sceneTransitionRemaining = Math.max(0, gameState.sceneTransitionRemaining - deltaTime);
   if (gameSession.status === "lost" || gameSession.status === "won"
     || gameSession.paused || tutorialState.open) return;
 
@@ -1628,10 +1650,13 @@ function renderGame() {
   drawSconces(width, height, elapsed);
   drawCentralWalkway(width, height);
   drawApparatus(width, height, elapsed, pulse);
-  drawSentries(width, height);
+  drawSentries(width, height, elapsed);
   drawNoisePulse(width, height);
   drawParticles(centerX, centerY, scale, elapsed);
   drawForegroundDetails(width, height);
+  drawPurificationBursts(width, height);
+  drawOutcomeEffect(width, height);
+  drawSceneTransition(width, height);
 }
 
 function drawArchitectureBackground(width, height, elapsed) {
@@ -2175,34 +2200,39 @@ function drawCentralWalkway(width, height) {
   context.restore();
 }
 
-function drawSentries(width, height) {
+function drawSentries(width, height, elapsed) {
   const scale = Math.max(0.65, Math.min(width / 720, height / 420, 1.25));
 
   for (const sentry of sentries) {
     const x = sentry.x * width;
     const groundY = sentry.y * height;
+    const stride = sentry.state === "patrol"
+      ? Math.sin(elapsed * 10 + sentry.x * 4)
+      : 0;
+    const bodyBob = sentry.state === "patrol"
+      ? Math.abs(stride) * 1.2 * scale
+      : sentry.state === "alerted" ? Math.sin(elapsed * 11 + sentry.x) * 0.6 * scale : 0;
     const facing = sentry.investigateX === null
       ? sentry.direction
       : Math.sign(sentry.investigateX - x) || sentry.direction;
     const awarenessColor = sentry.state === "alerted" ? "#ef806d" : "#e2b974";
 
     context.save();
-    context.translate(x, groundY);
-    context.scale(facing, 1);
-
     context.fillStyle = "rgb(12 12 10 / 48%)";
     context.beginPath();
-    context.ellipse(0, 1 * scale, 9 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+    context.ellipse(x, groundY + 1 * scale, 9 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
     context.fill();
 
+    context.translate(x, groundY - bodyBob);
+    context.scale(facing, 1);
     context.strokeStyle = "#34261c";
     context.lineWidth = 3 * scale;
     context.lineCap = "round";
     context.beginPath();
     context.moveTo(-3 * scale, -8 * scale);
-    context.lineTo(-3.5 * scale, 0);
+    context.lineTo((-3.5 + stride * 2.1) * scale, 0);
     context.moveTo(3 * scale, -8 * scale);
-    context.lineTo(3.5 * scale, 0);
+    context.lineTo((3.5 - stride * 2.1) * scale, 0);
     context.stroke();
 
     context.fillStyle = "#7f4433";
@@ -2215,9 +2245,9 @@ function drawSentries(width, height) {
     context.lineWidth = 3.5 * scale;
     context.beginPath();
     context.moveTo(-5 * scale, -21 * scale);
-    context.lineTo(-8 * scale, -12 * scale);
+    context.lineTo((-8 - stride * 1.2) * scale, -12 * scale);
     context.moveTo(5 * scale, -21 * scale);
-    context.lineTo(8 * scale, -12 * scale);
+    context.lineTo((8 + stride * 1.2) * scale, -12 * scale);
     context.stroke();
 
     context.fillStyle = "#c99b70";
@@ -2236,13 +2266,24 @@ function drawSentries(width, height) {
 
     if (sentry.state === "suspicious" || sentry.state === "alerted") {
       context.save();
+      const alertPulse = sentry.state === "alerted"
+        ? 0.82 + Math.sin(elapsed * 11 + sentry.x) * 0.18
+        : 0.94 + Math.sin(elapsed * 5 + sentry.x) * 0.06;
+      const badgeRadius = 7 * scale * alertPulse;
+      if (sentry.state === "alerted") {
+        context.strokeStyle = `rgba(239, 128, 109, ${0.22 + alertPulse * 0.24})`;
+        context.lineWidth = 1.2 * scale;
+        context.beginPath();
+        context.arc(x, groundY - 43 * scale, badgeRadius * 1.65, 0, Math.PI * 2);
+        context.stroke();
+      }
       context.fillStyle = sentry.state === "alerted"
         ? "rgb(70 32 27 / 94%)"
         : "rgb(65 53 31 / 94%)";
       context.strokeStyle = awarenessColor;
       context.lineWidth = 1.2 * scale;
       context.beginPath();
-      context.arc(x, groundY - 43 * scale, 7 * scale, 0, Math.PI * 2);
+      context.arc(x, groundY - 43 * scale, badgeRadius, 0, Math.PI * 2);
       context.fill();
       context.stroke();
       context.fillStyle = awarenessColor;
@@ -2316,11 +2357,20 @@ function drawApparatus(width, height, elapsed, pulse) {
     drawCondenser(chamber, width, height, elapsed);
   }
   for (const flask of apparatus.flasks) {
-    drawCollectionFlask(flask, width, height);
+    drawCollectionFlask(flask, width, height, elapsed);
   }
   if (activeLevel.number === 2) {
     for (const route of apparatus.routes) {
-      drawHeatingVessel(width, height, elapsed, pulse, route.vessel, route.heat, route.vesselLiquid);
+      drawHeatingVessel(
+        width,
+        height,
+        elapsed,
+        pulse,
+        route.vessel,
+        route.heat,
+        route.vesselLiquid,
+        route.steamFlow,
+      );
       drawHeatGauge(width, height, route);
     }
   } else {
@@ -2466,6 +2516,9 @@ function drawCondenser(chamber, width, height, elapsed) {
       : `rgb(215 236 213 / ${steamFlow > 0 ? 0.5 : 0.18})`;
     context.fill();
   }
+  if (steamFlow > 0.002) {
+    drawCondensationDroplets(x, y, halfWidth, halfHeight, steamFlow, elapsed, width, height);
+  }
   context.restore();
 
   context.beginPath();
@@ -2494,7 +2547,26 @@ function drawCondenser(chamber, width, height, elapsed) {
   context.restore();
 }
 
-function drawCollectionFlask(flask, width, height) {
+function drawCondensationDroplets(x, y, halfWidth, halfHeight, steamFlow, elapsed, width, height) {
+  const flowIntensity = Math.min(1, steamFlow * 42);
+  const radius = Math.max(1, Math.min(width, height) * 0.003);
+
+  for (let index = 0; index < 3; index += 1) {
+    const phase = (elapsed * 1.25 + index / 3) % 1;
+    const dropX = x + Math.sin(elapsed * 2 + index * 2.1) * halfWidth * 0.28;
+    const dropY = y - halfHeight * 0.5 + phase * halfHeight * 0.92;
+    context.beginPath();
+    context.ellipse(dropX, dropY, radius * 0.8, radius * 1.35, 0, 0, Math.PI * 2);
+    context.fillStyle = `rgba(218, 241, 225, ${(1 - phase * 0.35) * flowIntensity * 0.78})`;
+    context.fill();
+    context.beginPath();
+    context.arc(dropX - radius * 0.25, dropY - radius * 0.5, radius * 0.25, 0, Math.PI * 2);
+    context.fillStyle = `rgba(255, 255, 239, ${(1 - phase * 0.35) * flowIntensity * 0.75})`;
+    context.fill();
+  }
+}
+
+function drawCollectionFlask(flask, width, height, elapsed) {
   const rules = getActiveGameRules();
   const x = flask.x * width;
   const y = flask.y * height;
@@ -2504,17 +2576,22 @@ function drawCollectionFlask(flask, width, height) {
   const halfHeight = flaskHeight / 2;
 
   context.save();
-  const heatRatio = Math.max(
+  const heatRatio = Math.min(1, Math.max(
     0,
     (flask.temperature - rules.ambientTemperature)
       / (rules.criticalFlaskTemperature - rules.ambientTemperature),
-  );
+  ));
+  const warning = flask.temperature >= rules.warningFlaskTemperature;
+  const critical = flask.temperature >= rules.criticalFlaskTemperature;
   if (heatRatio > 0) {
-    const heatGlow = context.createRadialGradient(x, y, 2, x, y, flaskHeight * 1.1);
-    heatGlow.addColorStop(0, `rgba(241, 134, 72, ${heatRatio * 0.26})`);
-    heatGlow.addColorStop(1, "rgba(241, 134, 72, 0)");
+    const glowPulse = warning ? 0.84 + Math.sin(elapsed * (critical ? 14 : 8)) * 0.16 : 1;
+    const glowRadius = flaskHeight * (warning ? 1.28 : 1.1);
+    const glowColor = critical ? "239, 81, 64" : "241, 134, 72";
+    const heatGlow = context.createRadialGradient(x, y, 2, x, y, glowRadius);
+    heatGlow.addColorStop(0, `rgba(${glowColor}, ${heatRatio * (warning ? 0.34 : 0.26) * glowPulse})`);
+    heatGlow.addColorStop(1, `rgba(${glowColor}, 0)`);
     context.fillStyle = heatGlow;
-    context.fillRect(x - flaskHeight, y - flaskHeight, flaskHeight * 2, flaskHeight * 2);
+    context.fillRect(x - glowRadius, y - glowRadius, glowRadius * 2, glowRadius * 2);
   }
 
   context.beginPath();
@@ -2566,6 +2643,7 @@ function drawHeatingVessel(
   vessel = apparatus.vessel,
   heat = apparatus.heat,
   vesselLiquid = apparatus.vesselLiquid,
+  steamFlow = apparatus.steamFlow,
 ) {
   const x = vessel.x * width;
   const y = vessel.y * height + Math.sin(elapsed * 0.7) * height * 0.003;
@@ -2620,6 +2698,35 @@ function drawHeatingVessel(
 
   drawMosaicBand(x, y + radiusY * 0.52, radiusX * 1.66, Math.max(7, height * 0.018), 2);
   drawHeatingBase(x, y + radiusY * 1.04, radiusX, height, elapsed, heat);
+  drawSteamWisps(x, y - radiusY * 1.16, width, height, elapsed, steamFlow);
+  context.restore();
+}
+
+function drawSteamWisps(x, y, width, height, elapsed, steamFlow) {
+  if (steamFlow <= 0.002) return;
+
+  const intensity = Math.min(1, steamFlow * 36);
+  const scale = Math.min(width / 720, height / 420, 1.25);
+  context.save();
+  context.lineCap = "round";
+  for (let index = 0; index < 3; index += 1) {
+    const phase = (elapsed * 0.58 + index / 3) % 1;
+    const rise = phase * height * 0.09;
+    const drift = Math.sin(elapsed * 1.8 + index * 2.4) * width * 0.008;
+    const originX = x + (index - 1) * width * 0.006;
+    const alpha = (1 - phase) * intensity * 0.3;
+    context.beginPath();
+    context.moveTo(originX, y - rise);
+    context.quadraticCurveTo(
+      originX + drift,
+      y - rise - height * 0.025,
+      originX - drift * 0.45,
+      y - rise - height * 0.05,
+    );
+    context.strokeStyle = `rgba(223, 236, 222, ${alpha})`;
+    context.lineWidth = Math.max(1, height * 0.004 * scale) * (1 - phase * 0.45);
+    context.stroke();
+  }
   context.restore();
 }
 
@@ -2783,6 +2890,80 @@ function drawParticles(centerX, centerY, scale, elapsed) {
     context.fillStyle = `rgb(224 197 132 / ${opacity})`;
     context.fill();
   }
+}
+
+function drawPurificationBursts(width, height) {
+  const duration = 1.15;
+  const scale = Math.max(0.65, Math.min(width / 720, height / 420, 1.25));
+  for (const burst of gameState.purificationBursts) {
+    const age = gameState.elapsed - burst.startedAt;
+    if (age < 0 || age >= duration) continue;
+
+    const progress = age / duration;
+    const alpha = (1 - progress) * 0.82;
+    const centerX = burst.x * width;
+    const centerY = burst.y * height;
+    const spread = (10 + progress * 30) * scale;
+    const color = burst.x < 0.5 ? "235, 192, 116" : "174, 231, 207";
+    for (let index = 0; index < 9; index += 1) {
+      const angle = (index / 9) * Math.PI * 2 - Math.PI / 2 + progress * 0.45;
+      const x = centerX + Math.cos(angle) * spread;
+      const y = centerY + Math.sin(angle) * spread;
+      const radius = Math.max(1, (2.2 - progress) * scale);
+      context.beginPath();
+      context.moveTo(x, y - radius);
+      context.lineTo(x + radius * 0.7, y);
+      context.lineTo(x, y + radius);
+      context.lineTo(x - radius * 0.7, y);
+      context.closePath();
+      context.fillStyle = `rgba(${color}, ${alpha})`;
+      context.fill();
+    }
+  }
+}
+
+function drawOutcomeEffect(width, height) {
+  if (!gameState.outcomeEffect) return;
+  const duration = gameState.outcomeEffect.type === "success" ? 1.25 : 0.8;
+  const progress = (gameState.elapsed - gameState.outcomeEffect.startedAt) / duration;
+  if (progress < 0 || progress >= 1) return;
+
+  context.save();
+  if (gameState.outcomeEffect.type === "failure") {
+    const vignette = context.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.24,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 0.72,
+    );
+    vignette.addColorStop(0, "rgba(133, 42, 34, 0)");
+    vignette.addColorStop(1, `rgba(171, 53, 42, ${(1 - progress) * 0.3})`);
+    context.fillStyle = vignette;
+    context.fillRect(0, 0, width, height);
+  } else {
+    const glow = context.createRadialGradient(
+      width / 2,
+      height * 0.72,
+      0,
+      width / 2,
+      height * 0.72,
+      Math.max(width, height) * 0.3,
+    );
+    glow.addColorStop(0, `rgba(238, 204, 129, ${(1 - progress) * 0.16})`);
+    glow.addColorStop(1, "rgba(238, 204, 129, 0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+  }
+  context.restore();
+}
+
+function drawSceneTransition(width, height) {
+  if (gameState.sceneTransitionRemaining <= 0) return;
+  const opacity = (gameState.sceneTransitionRemaining / 0.42) * 0.28;
+  context.fillStyle = `rgba(12, 16, 13, ${opacity})`;
+  context.fillRect(0, 0, width, height);
 }
 
 function gameLoop(timestamp) {
