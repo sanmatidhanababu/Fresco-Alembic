@@ -10,6 +10,11 @@ const GAME_RULES = {
   plasterDryingSeconds: 180,
 };
 
+const GAME_LEVEL = {
+  number: 1,
+  name: "The First Distillation",
+};
+
 const PURIFICATION_RULES = {
   targetSide: "west",
   wasteSide: "east",
@@ -92,6 +97,18 @@ let purificationProgressElement;
 let purificationAmountElement;
 let purificationPurityElement;
 let purificationTargetElement;
+let levelIndicatorElement;
+let objectiveElement;
+let overheatingWarningElement;
+let westFlaskLevelElement;
+let eastFlaskLevelElement;
+let westFlaskLevelReading;
+let eastFlaskLevelReading;
+let westCondenserLevelElement;
+let eastCondenserLevelElement;
+let steamValveStatusElement;
+let westValveStatusElement;
+let eastValveStatusElement;
 let pauseButton;
 let resumeButton;
 let tutorialButton;
@@ -115,6 +132,18 @@ function initializeGame() {
   purificationAmountElement = document.getElementById("purification-amount");
   purificationPurityElement = document.getElementById("purification-purity");
   purificationTargetElement = document.getElementById("purification-target");
+  levelIndicatorElement = document.getElementById("level-indicator");
+  objectiveElement = document.getElementById("current-objective");
+  overheatingWarningElement = document.getElementById("overheating-warning");
+  westFlaskLevelElement = document.getElementById("west-flask-fill");
+  eastFlaskLevelElement = document.getElementById("east-flask-fill");
+  westFlaskLevelReading = document.getElementById("west-flask-level");
+  eastFlaskLevelReading = document.getElementById("east-flask-level");
+  westCondenserLevelElement = document.getElementById("west-condenser-level");
+  eastCondenserLevelElement = document.getElementById("east-condenser-level");
+  steamValveStatusElement = document.getElementById("steam-valve-status");
+  westValveStatusElement = document.getElementById("west-valve-status");
+  eastValveStatusElement = document.getElementById("east-valve-status");
   pauseButton = document.getElementById("pause-button");
   resumeButton = document.getElementById("resume-button");
   tutorialButton = document.getElementById("tutorial-button");
@@ -128,7 +157,11 @@ function initializeGame() {
   if (!canvas || !statusElement || !plasterTimerElement || !gamePhaseElement
     || !westTemperatureElement || !eastTemperatureElement || !purificationHudElement
     || !purificationProgressElement || !purificationAmountElement || !purificationPurityElement
-    || !purificationTargetElement || !pauseButton || !resumeButton || !tutorialButton
+    || !purificationTargetElement || !levelIndicatorElement || !objectiveElement
+    || !overheatingWarningElement || !westFlaskLevelElement || !eastFlaskLevelElement
+    || !westFlaskLevelReading || !eastFlaskLevelReading || !westCondenserLevelElement
+    || !eastCondenserLevelElement || !steamValveStatusElement || !westValveStatusElement
+    || !eastValveStatusElement || !pauseButton || !resumeButton || !tutorialButton
     || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel || !pausePanel
     || !gameOverElement || !gameOverReasonElement) {
     throw new Error("A required game, HUD, or status element is missing.");
@@ -424,6 +457,8 @@ function formatTime(seconds) {
 
 function updateHud() {
   plasterTimerElement.textContent = formatTime(gameSession.plasterRemaining);
+  levelIndicatorElement.textContent = `Level ${GAME_LEVEL.number} · ${GAME_LEVEL.name}`;
+  objectiveElement.textContent = getObjectiveMessage();
   gamePhaseElement.textContent = gameSession.status === "lost"
     ? "Failed"
     : gameSession.status === "won" ? "Complete"
@@ -433,22 +468,74 @@ function updateHud() {
   timer.dataset.state = gameSession.started && gameSession.plasterRemaining <= 30 ? "warning" : "safe";
 
   updatePurificationState();
-  purificationProgressElement.value = purificationState.progress * 100;
-  purificationAmountElement.textContent = `${Math.round(purificationState.progress * 100)}% collected`;
+  const purificationPercent = Math.round(purificationState.progress * 100);
+  purificationProgressElement.value = purificationPercent;
+  purificationProgressElement.textContent = `${purificationPercent}%`;
+  purificationAmountElement.textContent = `${purificationPercent}% collected`;
   purificationPurityElement.textContent = `${Math.round(purificationState.purity)}% purity`;
   purificationTargetElement.textContent = `Target: ${PURIFICATION_RULES.targetSide.toUpperCase()} · ${PURIFICATION_RULES.targetPurity}% · ${PURIFICATION_RULES.targetAmount.toFixed(2)} units`;
   purificationHudElement.dataset.state = purificationState.status;
 
   for (const flask of apparatus.flasks) {
     const element = flask.side === "west" ? westTemperatureElement : eastTemperatureElement;
+    const fillElement = flask.side === "west" ? westFlaskLevelElement : eastFlaskLevelElement;
+    const fillReading = flask.side === "west" ? westFlaskLevelReading : eastFlaskLevelReading;
+    const chamber = apparatus.chambers.find((candidate) => candidate.side === flask.side);
+    const condenserReading = flask.side === "west" ? westCondenserLevelElement : eastCondenserLevelElement;
     element.textContent = `${flask.label} ${Math.round(flask.temperature)}°C`;
     element.dataset.state = flask.temperature >= GAME_RULES.criticalFlaskTemperature
       ? "critical"
       : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+    const fillPercent = getCapacityPercent(flask.amount, flask.capacity);
+    fillElement.value = fillPercent;
+    fillElement.textContent = `${fillPercent}%`;
+    fillReading.textContent = `${fillPercent}%`;
+    condenserReading.textContent = `${getCapacityPercent(chamber.condensate, chamber.capacity)}%`;
+  }
+
+  for (const [valveId, element] of [
+    ["steam", steamValveStatusElement],
+    ["west-outlet", westValveStatusElement],
+    ["east-outlet", eastValveStatusElement],
+  ]) {
+    const valve = apparatus.valves.find((candidate) => candidate.id === valveId);
+    element.textContent = `${valve.label} · ${valve.open ? "OPEN" : "CLOSED"}`;
+    element.dataset.state = valve.open ? "open" : "closed";
+  }
+
+  const warmFlask = apparatus.flasks.find(
+    (flask) => flask.temperature >= GAME_RULES.warningFlaskTemperature,
+  );
+  overheatingWarningElement.hidden = !warmFlask;
+  if (warmFlask) {
+    const critical = warmFlask.temperature >= GAME_RULES.criticalFlaskTemperature;
+    overheatingWarningElement.textContent = `${critical ? "CRITICAL HEAT" : "OVERHEATING WARNING"} · ${warmFlask.label} FLASK`;
+    overheatingWarningElement.dataset.state = critical ? "critical" : "warning";
+  } else {
+    overheatingWarningElement.textContent = "";
+    overheatingWarningElement.dataset.state = "safe";
   }
 
   statusElement.textContent = getApparatusStatus();
   updateControlUI();
+}
+
+function getObjectiveMessage() {
+  if (gameSession.status === "won") return "Objective complete · Pure elixir isolated.";
+  if (gameSession.status === "lost") return "Objective failed · See the experiment result.";
+  if (tutorialState.open) return "Objective · Open Steam + West, keep East closed.";
+  if (gameSession.paused) return "Objective paused · Resume when ready.";
+
+  const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
+  const remaining = Math.max(0, PURIFICATION_RULES.targetAmount - targetFlask.amount);
+  if (!gameSession.started) {
+    return `Objective · Collect ${PURIFICATION_RULES.targetAmount.toFixed(2)} units in West at ${PURIFICATION_RULES.targetPurity}% purity.`;
+  }
+  return `Objective · ${remaining.toFixed(2)} units remaining in West at ${PURIFICATION_RULES.targetPurity}% purity.`;
+}
+
+function getCapacityPercent(amount, capacity) {
+  return Math.round(Math.max(0, Math.min(1, amount / capacity)) * 100);
 }
 
 function updatePurificationState() {

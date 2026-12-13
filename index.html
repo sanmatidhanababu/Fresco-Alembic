@@ -26,16 +26,43 @@
         >
           Your browser does not support the HTML canvas element.
         </canvas>
-        <aside class="game-hud" aria-label="Simulation measurements">
-          <div class="hud-timer">
-            <span class="hud-label">Lime plaster</span>
-            <strong id="plaster-timer" role="timer" aria-live="off">03:00</strong>
-            <span id="game-phase" class="hud-phase">Ready</span>
+        <aside class="game-hud" aria-label="Game HUD and simulation status">
+          <div class="hud-topline">
+            <div class="hud-timer">
+              <span class="hud-label">Lime plaster</span>
+              <strong id="plaster-timer" role="timer" aria-live="off">03:00</strong>
+              <span id="game-phase" class="hud-phase">Ready</span>
+            </div>
+            <span id="level-indicator" class="hud-level">Level 1 · The First Distillation</span>
           </div>
           <div class="hud-temperatures" aria-label="Collection flask temperatures">
             <span id="west-temperature" class="temperature-reading">West 22°C</span>
             <span id="east-temperature" class="temperature-reading">East 22°C</span>
           </div>
+          <div class="hud-liquid-levels" aria-label="Flask and condenser liquid levels">
+            <div class="hud-liquid-card">
+              <div class="hud-liquid-heading">
+                <span>West flask</span>
+                <strong id="west-flask-level">0%</strong>
+              </div>
+              <progress id="west-flask-fill" value="0" max="100" aria-label="West flask fill level">0%</progress>
+              <span class="hud-condenser-reading">Condenser <strong id="west-condenser-level">0%</strong></span>
+            </div>
+            <div class="hud-liquid-card">
+              <div class="hud-liquid-heading">
+                <span>East flask</span>
+                <strong id="east-flask-level">0%</strong>
+              </div>
+              <progress id="east-flask-fill" value="0" max="100" aria-label="East flask fill level">0%</progress>
+              <span class="hud-condenser-reading">Condenser <strong id="east-condenser-level">0%</strong></span>
+            </div>
+          </div>
+          <div class="hud-valves" aria-label="Current valve states">
+            <span id="steam-valve-status" class="valve-indicator" data-state="closed">Steam feed · CLOSED</span>
+            <span id="west-valve-status" class="valve-indicator" data-state="closed">West outlet · CLOSED</span>
+            <span id="east-valve-status" class="valve-indicator" data-state="closed">East outlet · CLOSED</span>
+          </div>
+          <p id="overheating-warning" class="hud-overheating-warning" role="status" aria-live="polite" hidden></p>
           <div id="purification-hud" class="hud-purification" data-state="ready" aria-label="West elixir purification">
             <div class="hud-purification-heading">
               <span class="hud-label">West elixir</span>
@@ -44,8 +71,8 @@
             <progress id="purification-progress" value="0" max="100" aria-label="West flask collection goal">0%</progress>
             <span id="purification-amount" class="hud-purification-amount">0% collected</span>
             <span id="purification-target" class="hud-purification-target">Target: West · 95% · 0.12 units</span>
-            <span class="hud-purification-hint">Steam + West open · East closed</span>
           </div>
+          <p id="current-objective" class="hud-objective">Objective · Open Steam + West, keep East closed.</p>
         </aside>
         <p id="game-status" class="game-status" role="status" aria-live="polite">
           Preparing the studio...

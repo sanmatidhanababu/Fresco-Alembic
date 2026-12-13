@@ -129,7 +129,9 @@ h1 {
   z-index: 1;
   top: 0.8rem;
   left: 0.8rem;
-  max-width: calc(100% - 1.6rem);
+  width: min(23rem, calc(100% - 1.6rem));
+  max-height: calc(100% - 1.6rem);
+  overflow-y: auto;
   padding: 0.55rem 0.7rem;
   border: 1px solid rgb(217 188 136 / 30%);
   border-radius: 2px;
@@ -138,6 +140,20 @@ h1 {
   font-family: "Segoe UI", Arial, sans-serif;
   font-size: 0.68rem;
   pointer-events: none;
+}
+
+.hud-topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem 0.65rem;
+}
+
+.hud-level {
+  color: #c3b994;
+  font-size: 0.56rem;
+  letter-spacing: 0.04em;
 }
 
 .hud-timer {
@@ -185,6 +201,95 @@ h1 {
 .temperature-reading[data-state="critical"] {
   color: #f18169;
   font-weight: 700;
+}
+
+.hud-liquid-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.hud-liquid-card {
+  display: grid;
+  min-width: 0;
+  gap: 0.24rem;
+  padding: 0.35rem;
+  border: 1px solid rgb(217 188 136 / 20%);
+  background: rgb(43 49 39 / 48%);
+}
+
+.hud-liquid-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.3rem;
+  color: #d3c8ad;
+  font-size: 0.57rem;
+}
+
+.hud-liquid-heading strong,
+.hud-condenser-reading strong {
+  color: #e7dfc7;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-liquid-card progress {
+  display: block;
+  width: 100%;
+  height: 0.3rem;
+  border: 0;
+  border-radius: 2px;
+  background: #34372d;
+  accent-color: #9ac9a5;
+}
+
+.hud-liquid-card progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: #34372d;
+}
+
+.hud-liquid-card progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: #9ac9a5;
+}
+
+.hud-condenser-reading {
+  color: #a9a58f;
+  font-size: 0.53rem;
+}
+
+.hud-valves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+
+.valve-indicator {
+  padding: 0.16rem 0.28rem;
+  border: 1px solid rgb(169 165 143 / 32%);
+  border-radius: 2px;
+  color: #aaa894;
+  font-size: 0.52rem;
+  white-space: nowrap;
+}
+
+.valve-indicator[data-state="open"] {
+  border-color: rgb(165 214 169 / 58%);
+  color: #a5d6a9;
+}
+
+.hud-overheating-warning {
+  margin: 0.4rem 0 0;
+  color: #f2ad68;
+  font-size: 0.59rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hud-overheating-warning[data-state="critical"] {
+  color: #f18169;
 }
 
 .hud-purification {
@@ -245,15 +350,17 @@ h1 {
 }
 
 .hud-purification-amount,
-.hud-purification-target,
-.hud-purification-hint {
+.hud-purification-target {
   color: #a9a58f;
   font-size: 0.58rem;
   font-variant-numeric: tabular-nums;
 }
 
-.hud-purification-hint {
-  color: #c3b994;
+.hud-objective {
+  margin: 0.45rem 0 0;
+  color: #e6ca94;
+  font-size: 0.58rem;
+  line-height: 1.4;
 }
 
 .game-status {
@@ -448,6 +555,18 @@ h1 {
 }
 
 @media (max-width: 620px) {
+  .game-hud {
+    top: 0.4rem;
+    left: 0.4rem;
+    width: min(23rem, calc(100% - 0.8rem));
+    max-height: calc(100% - 0.8rem);
+    padding: 0.45rem 0.55rem;
+  }
+
+  .hud-liquid-levels {
+    gap: 0.25rem;
+  }
+
   .tutorial-grid {
     grid-template-columns: 1fr;
   }
