@@ -833,13 +833,21 @@ function resizeCanvas() {
   const bounds = canvas.getBoundingClientRect();
   if (bounds.width === 0 || bounds.height === 0) return;
 
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const backingWidth = Math.round(bounds.width * pixelRatio);
+  const backingHeight = Math.round(bounds.height * pixelRatio);
+  const sizeChanged = gameState.width !== bounds.width
+    || gameState.height !== bounds.height
+    || gameState.pixelRatio !== pixelRatio;
+  const backingSizeChanged = canvas.width !== backingWidth || canvas.height !== backingHeight;
+  if (!sizeChanged && !backingSizeChanged) return;
+
   gameState.width = bounds.width;
   gameState.height = bounds.height;
-  gameState.pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-
-  canvas.width = Math.round(bounds.width * gameState.pixelRatio);
-  canvas.height = Math.round(bounds.height * gameState.pixelRatio);
-  context.setTransform(gameState.pixelRatio, 0, 0, gameState.pixelRatio, 0, 0);
+  gameState.pixelRatio = pixelRatio;
+  if (canvas.width !== backingWidth) canvas.width = backingWidth;
+  if (canvas.height !== backingHeight) canvas.height = backingHeight;
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   renderGame();
 }
 
