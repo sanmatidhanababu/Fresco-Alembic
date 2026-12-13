@@ -8,4 +8,6 @@ Open `index.html` in a modern browser. The starter screen initializes a responsi
 
 The canvas includes a Renaissance dome laboratory with fresco panels, stone architecture, wooden scaffolding, a central walkway, and an interactive mosaic-decorated alembic. Opening the steam-feed valve heats and drains the reservoir into the condensers; condensation accumulates there until an outlet valve transfers it to its collection flask. Closing the feed stops new steam, while open outlets can drain stored condensate; closed valves block their connected flow. Hover and click valves or use the arrow keys and Enter to operate them. Move the pointer elsewhere over the canvas to shift the ambient light. Resizing the browser or game area updates the canvas dimensions automatically.
 
-The current version is an environment and architectural foundation; advanced gameplay is not implemented yet.
+The first valve interaction starts a three-minute lime-plaster timer, with drying cracks spreading as time runs down. Flask temperatures rise with collected hot condensate and cool naturally when flow stops; readings warn at 70°C, reduce transfer efficiency above 60°C, and cause a loss at 90°C. The plaster deadline or an overheated flask ends the run.
+
+The current version is an environment and simulation foundation; advanced gameplay is not implemented yet.

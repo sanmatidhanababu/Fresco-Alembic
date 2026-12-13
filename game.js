@@ -1,5 +1,15 @@
 "use strict";
 
+const GAME_RULES = {
+  ambientTemperature: 22,
+  safeFlaskTemperature: 60,
+  warningFlaskTemperature: 70,
+  criticalFlaskTemperature: 90,
+  flaskCoolingRate: 0.045,
+  heatPerLiquidUnit: 360,
+  plasterDryingSeconds: 180,
+};
+
 const gameState = {
   status: "loading",
   elapsed: 0,
@@ -19,8 +29,8 @@ const apparatus = {
     { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east", condensate: 0, capacity: 0.44 },
   ],
   flasks: [
-    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", amount: 0.025, capacity: 0.62 },
-    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", amount: 0.025, capacity: 0.62 },
+    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", amount: 0.025, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false },
+    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", amount: 0.025, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false },
   ],
   pipes: [
     { id: "steam-riser", kind: "feed", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]], speed: 0.32, phase: 0, flowing: false },
@@ -40,17 +50,38 @@ const apparatus = {
   hoveredValveId: null,
 };
 
+const gameSession = {
+  status: "ready",
+  started: false,
+  plasterRemaining: GAME_RULES.plasterDryingSeconds,
+  lastHudSecond: null,
+  hudRefreshElapsed: 0,
+};
+
 let canvas;
 let context;
 let statusElement;
+let plasterTimerElement;
+let gamePhaseElement;
+let westTemperatureElement;
+let eastTemperatureElement;
+let gameOverElement;
+let gameOverReasonElement;
 let resizeObserver;
 
 function initializeGame() {
   canvas = document.getElementById("fresco-canvas");
   statusElement = document.getElementById("game-status");
+  plasterTimerElement = document.getElementById("plaster-timer");
+  gamePhaseElement = document.getElementById("game-phase");
+  westTemperatureElement = document.getElementById("west-temperature");
+  eastTemperatureElement = document.getElementById("east-temperature");
+  gameOverElement = document.getElementById("game-over");
+  gameOverReasonElement = document.getElementById("game-over-reason");
 
-  if (!canvas || !statusElement) {
-    throw new Error("The game canvas or status element is missing.");
+  if (!canvas || !statusElement || !plasterTimerElement || !gamePhaseElement
+    || !westTemperatureElement || !eastTemperatureElement || !gameOverElement || !gameOverReasonElement) {
+    throw new Error("A required game, HUD, or status element is missing.");
   }
 
   context = canvas.getContext("2d");
@@ -73,6 +104,7 @@ function initializeGame() {
   gameState.status = "ready";
   statusElement.textContent = getApparatusStatus();
   statusElement.dataset.state = "ready";
+  updateHud();
   requestAnimationFrame(gameLoop);
 }
 
@@ -97,6 +129,7 @@ function handleInput(event) {
     handleKeyboardInput(event);
     return;
   }
+  if (gameSession.status === "lost") return;
 
   const bounds = canvas.getBoundingClientRect();
 
@@ -118,8 +151,7 @@ function handleInput(event) {
   if (event.type === "pointerdown") {
     gameState.pulse = 1;
     if (valve) {
-      valve.open = !valve.open;
-      statusElement.textContent = getApparatusStatus();
+      toggleValve(valve);
     }
   } else if (valve) {
     statusElement.textContent = `${valve.label}: ${valve.open ? "open" : "closed"} · click to ${valve.open ? "close" : "open"}`;
@@ -129,6 +161,8 @@ function handleInput(event) {
 }
 
 function handleKeyboardInput(event) {
+  if (gameSession.status === "lost") return;
+
   const currentIndex = apparatus.valves.findIndex((valve) => valve.id === apparatus.hoveredValveId);
   let nextIndex = currentIndex < 0 ? 0 : currentIndex;
 
@@ -138,9 +172,8 @@ function handleKeyboardInput(event) {
     nextIndex = (nextIndex - 1 + apparatus.valves.length) % apparatus.valves.length;
   } else if (event.key === "Enter" || event.key === " ") {
     const valve = apparatus.valves[nextIndex];
-    valve.open = !valve.open;
     apparatus.hoveredValveId = valve.id;
-    statusElement.textContent = getApparatusStatus();
+    toggleValve(valve);
   } else {
     return;
   }
@@ -151,6 +184,18 @@ function handleKeyboardInput(event) {
     const valve = apparatus.valves[nextIndex];
     statusElement.textContent = `${valve.label}: ${valve.open ? "open" : "closed"} · press Enter to ${valve.open ? "close" : "open"}`;
   }
+}
+
+function toggleValve(valve) {
+  valve.open = !valve.open;
+  if (!gameSession.started) {
+    gameSession.started = true;
+    gameSession.status = "playing";
+    gameSession.lastHudSecond = null;
+    gameSession.hudRefreshElapsed = 0;
+  }
+  statusElement.textContent = getApparatusStatus();
+  updateHud();
 }
 
 function getValveAt(x, y) {
@@ -166,7 +211,9 @@ function getApparatusStatus() {
   const feed = apparatus.valves.find((valve) => valve.id === "steam");
   const west = apparatus.valves.find((valve) => valve.id === "west-outlet");
   const east = apparatus.valves.find((valve) => valve.id === "east-outlet");
+  const warmFlask = apparatus.flasks.find((flask) => flask.temperature >= GAME_RULES.warningFlaskTemperature);
 
+  if (warmFlask) return `Warning · ${warmFlask.label} flask at ${Math.round(warmFlask.temperature)}°C`;
   if (!feed.open && !west.open && !east.open) return "Apparatus idle · click a valve to begin";
   if (!feed.open) {
     const openOutlets = [west, east].filter((valve) => valve.open);
@@ -185,10 +232,76 @@ function getApparatusStatus() {
   return "Steam feed open · heating vessel";
 }
 
+function formatTime(seconds) {
+  const totalSeconds = Math.ceil(Math.max(0, seconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${remainingSeconds}`;
+}
+
+function updateHud() {
+  plasterTimerElement.textContent = formatTime(gameSession.plasterRemaining);
+  gamePhaseElement.textContent = gameSession.status === "lost"
+    ? "Failed"
+    : gameSession.started ? "Running" : "Ready";
+  const timer = plasterTimerElement.parentElement;
+  timer.dataset.state = gameSession.started && gameSession.plasterRemaining <= 30 ? "warning" : "safe";
+
+  for (const flask of apparatus.flasks) {
+    const element = flask.side === "west" ? westTemperatureElement : eastTemperatureElement;
+    element.textContent = `${flask.label} ${Math.round(flask.temperature)}°C`;
+    element.dataset.state = flask.temperature >= GAME_RULES.criticalFlaskTemperature
+      ? "critical"
+      : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+  }
+}
+
+function triggerGameOver(reason) {
+  if (gameSession.status === "lost") return;
+
+  gameSession.status = "lost";
+  gameOverReasonElement.textContent = reason;
+  gameOverElement.hidden = false;
+  statusElement.textContent = `Experiment lost · ${reason}`;
+  statusElement.dataset.state = "error";
+  canvas.style.cursor = "default";
+  for (const valve of apparatus.valves) valve.open = false;
+  for (const pipe of apparatus.pipes) pipe.flowing = false;
+  updateHud();
+}
+
+function getPlasterDryingProgress() {
+  return 1 - gameSession.plasterRemaining / GAME_RULES.plasterDryingSeconds;
+}
+
 function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
+  if (gameSession.status === "lost") return;
+
   updateApparatus(deltaTime);
+  if (!gameSession.started) return;
+
+  gameSession.plasterRemaining = Math.max(0, gameSession.plasterRemaining - deltaTime);
+  const overheatedFlask = apparatus.flasks.find(
+    (flask) => flask.temperature >= GAME_RULES.criticalFlaskTemperature,
+  );
+  if (overheatedFlask) {
+    triggerGameOver(`${overheatedFlask.label} collection flask overheated at ${Math.round(overheatedFlask.temperature)}°C.`);
+    return;
+  }
+  if (gameSession.plasterRemaining <= 0) {
+    triggerGameOver("The lime plaster dried before the experiment was complete.");
+    return;
+  }
+
+  const timerSecond = Math.ceil(gameSession.plasterRemaining);
+  gameSession.hudRefreshElapsed += deltaTime;
+  if (timerSecond !== gameSession.lastHudSecond || gameSession.hudRefreshElapsed >= 0.25) {
+    gameSession.lastHudSecond = timerSecond;
+    gameSession.hudRefreshElapsed = 0;
+    updateHud();
+  }
 }
 
 function updateApparatus(deltaTime) {
@@ -220,14 +333,32 @@ function updateApparatus(deltaTime) {
 
     const outlet = apparatus.valves.find((valve) => valve.id === `${chamber.side}-outlet`);
     const flask = apparatus.flasks.find((candidate) => candidate.side === chamber.side);
+    let transferred = 0;
     if (outlet.open && flask.amount < flask.capacity) {
-      const transferred = Math.min(
+      const thermalEfficiency = Math.max(
+        0.45,
+        1 - Math.max(0, flask.temperature - GAME_RULES.safeFlaskTemperature) * 0.012,
+      );
+      transferred = Math.min(
         chamber.condensate,
-        deltaTime * (0.09 + apparatus.heat * 0.035),
+        deltaTime * (0.09 + apparatus.heat * 0.035) * thermalEfficiency,
         flask.capacity - flask.amount,
       );
       chamber.condensate -= transferred;
       flask.amount += transferred;
+    }
+
+    const wasWarning = flask.warning;
+    const heatGain = transferred * GAME_RULES.heatPerLiquidUnit;
+    const heatLoss = Math.max(0, flask.temperature - GAME_RULES.ambientTemperature)
+      * GAME_RULES.flaskCoolingRate * deltaTime;
+    flask.temperature = Math.max(
+      GAME_RULES.ambientTemperature,
+      Math.min(120, flask.temperature + heatGain - heatLoss),
+    );
+    flask.warning = flask.temperature >= GAME_RULES.warningFlaskTemperature;
+    if (!wasWarning && flask.warning) {
+      statusElement.textContent = `Warning · ${flask.label} collection flask is overheating`;
     }
   }
 
@@ -263,6 +394,7 @@ function renderGame() {
   context.fillRect(0, 0, width, height);
 
   drawArchitectureBackground(width, height, elapsed);
+  drawPlasterDrying(width, height);
   drawAmbientLight(centerX, centerY, pointer, scale);
   drawScaffolding(width, height);
   drawSconces(width, height, elapsed);
@@ -283,6 +415,53 @@ function drawArchitectureBackground(width, height, elapsed) {
   drawDome(width, height);
   drawColumns(width, height);
   drawWallMedallions(width, height, elapsed);
+}
+
+function drawPlasterDrying(width, height) {
+  const progress = getPlasterDryingProgress();
+  if (progress <= 0) return;
+
+  const spots = [
+    { x: 0.22, y: 0.38, size: 0.026 },
+    { x: 0.78, y: 0.38, size: 0.026 },
+    { x: 0.16, y: 0.49, size: 0.018 },
+    { x: 0.84, y: 0.49, size: 0.018 },
+  ];
+
+  context.save();
+  for (const spot of spots) {
+    const x = width * spot.x;
+    const y = height * spot.y;
+    const radiusX = width * spot.size;
+    const radiusY = height * spot.size * 1.4;
+    const opacity = Math.min(0.52, progress * 0.62);
+
+    context.beginPath();
+    context.moveTo(x - radiusX, y - radiusY * 0.2);
+    context.lineTo(x - radiusX * 0.45, y - radiusY);
+    context.lineTo(x + radiusX * 0.48, y - radiusY * 0.72);
+    context.lineTo(x + radiusX, y - radiusY * 0.08);
+    context.lineTo(x + radiusX * 0.68, y + radiusY * 0.74);
+    context.lineTo(x - radiusX * 0.2, y + radiusY);
+    context.lineTo(x - radiusX, y + radiusY * 0.36);
+    context.closePath();
+    context.fillStyle = `rgba(208, 178, 133, ${opacity * 0.44})`;
+    context.fill();
+
+    context.strokeStyle = `rgba(49, 39, 29, ${opacity})`;
+    context.lineWidth = Math.max(1, width * 0.0015);
+    context.beginPath();
+    context.moveTo(x, y - radiusY * 0.72);
+    context.lineTo(x - radiusX * 0.08, y - radiusY * 0.12);
+    context.lineTo(x - radiusX * 0.58, y + radiusY * 0.2);
+    context.moveTo(x - radiusX * 0.08, y - radiusY * 0.12);
+    context.lineTo(x + radiusX * 0.58, y + radiusY * 0.34);
+    context.moveTo(x - radiusX * 0.08, y - radiusY * 0.12);
+    context.lineTo(x + radiusX * 0.16, y - radiusY * 0.58);
+    context.stroke();
+
+  }
+  context.restore();
 }
 
 function drawStoneMasonry(width, height) {
@@ -912,6 +1091,19 @@ function drawCollectionFlask(flask, width, height) {
   const halfHeight = flaskHeight / 2;
 
   context.save();
+  const heatRatio = Math.max(
+    0,
+    (flask.temperature - GAME_RULES.ambientTemperature)
+      / (GAME_RULES.criticalFlaskTemperature - GAME_RULES.ambientTemperature),
+  );
+  if (heatRatio > 0) {
+    const heatGlow = context.createRadialGradient(x, y, 2, x, y, flaskHeight * 1.1);
+    heatGlow.addColorStop(0, `rgba(241, 134, 72, ${heatRatio * 0.26})`);
+    heatGlow.addColorStop(1, "rgba(241, 134, 72, 0)");
+    context.fillStyle = heatGlow;
+    context.fillRect(x - flaskHeight, y - flaskHeight, flaskHeight * 2, flaskHeight * 2);
+  }
+
   context.beginPath();
   context.moveTo(x - halfWidth * 0.22, y - halfHeight);
   context.lineTo(x + halfWidth * 0.22, y - halfHeight);

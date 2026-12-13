@@ -26,9 +26,26 @@
         >
           Your browser does not support the HTML canvas element.
         </canvas>
+        <aside class="game-hud" aria-label="Simulation measurements">
+          <div class="hud-timer">
+            <span class="hud-label">Lime plaster</span>
+            <strong id="plaster-timer" role="timer" aria-live="off">03:00</strong>
+            <span id="game-phase" class="hud-phase">Ready</span>
+          </div>
+          <div class="hud-temperatures" aria-label="Collection flask temperatures">
+            <span id="west-temperature" class="temperature-reading">West 22°C</span>
+            <span id="east-temperature" class="temperature-reading">East 22°C</span>
+          </div>
+        </aside>
         <p id="game-status" class="game-status" role="status" aria-live="polite">
           Preparing the studio...
         </p>
+        <section id="game-over" class="game-over" role="alert" aria-live="assertive" hidden>
+          <p class="eyebrow">Experiment ended</p>
+          <h2>Laboratory lost</h2>
+          <p id="game-over-reason"></p>
+          <p class="game-over-hint">Reload the page to try again.</p>
+        </section>
       </section>
 
       <footer class="game-footer">
