@@ -66,6 +66,186 @@ h1 {
   place-items: center;
 }
 
+.game-controls[hidden],
+.game-hud[hidden],
+.game-status[hidden],
+.menu-overlay[hidden] {
+  display: none;
+}
+
+.menu-overlay {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: grid;
+  overflow: auto;
+  place-items: center;
+  padding: clamp(0.65rem, 3vw, 1.5rem);
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(77 53 33 / 28%), transparent 62%),
+    rgb(13 17 14 / 76%);
+  overscroll-behavior: contain;
+}
+
+.menu-overlay:not([hidden]) {
+  animation: menu-enter 0.24s ease-out both;
+}
+
+.menu-card {
+  width: min(100%, 50rem);
+  padding: clamp(1.1rem, 3.5vw, 2rem);
+  border: 1px solid rgb(220 184 128 / 58%);
+  background:
+    linear-gradient(135deg, rgb(41 37 28 / 97%), rgb(22 28 23 / 98%)),
+    #1b211b;
+  box-shadow: 0 1.25rem 3.5rem rgb(0 0 0 / 62%), inset 0 0 2rem rgb(217 188 136 / 4%);
+  text-align: center;
+}
+
+.menu-card > .eyebrow,
+.level-card > .eyebrow {
+  margin-bottom: 0.55rem;
+  color: #d3a878;
+}
+
+.menu-card > h2 {
+  margin: 0 0 0.65rem;
+  color: #f0d7b4;
+  font-size: clamp(1.5rem, 4vw, 2.2rem);
+  font-weight: 400;
+}
+
+.menu-intro,
+.level-card > p:not(.eyebrow) {
+  margin: 0 auto;
+  color: #c9c4aa;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.menu-intro {
+  max-width: 34rem;
+}
+
+.main-menu-card {
+  width: min(100%, 34rem);
+  padding-block: clamp(1.5rem, 5vw, 3rem);
+}
+
+.main-menu-card > h2 {
+  font-size: clamp(2rem, 7vw, 3.1rem);
+  letter-spacing: 0.04em;
+}
+
+.menu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-top: 1.35rem;
+}
+
+.main-menu-card .menu-actions {
+  display: grid;
+  width: min(100%, 17rem);
+  margin-inline: auto;
+}
+
+.menu-actions .dialog-button,
+.level-card .dialog-button,
+.pause-actions .dialog-button {
+  min-height: 2.5rem;
+}
+
+.dialog-button.menu-primary {
+  border-color: rgb(224 197 143 / 76%);
+  background: linear-gradient(135deg, #76583a, #3e4531);
+  color: #fff0cf;
+}
+
+.dialog-button.menu-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #8b6943, #4a553a);
+}
+
+.menu-actions-secondary {
+  margin-top: 1.1rem;
+}
+
+.level-cards,
+.instructions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+
+.level-card,
+.instructions-grid article {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.95rem;
+  border: 1px solid rgb(217 188 136 / 24%);
+  background: rgb(23 29 23 / 76%);
+}
+
+.level-card h3,
+.instructions-grid h3 {
+  margin: 0 0 0.45rem;
+  color: #e6ca94;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.level-card > p:not(.eyebrow),
+.instructions-grid p {
+  flex: 1;
+  margin-bottom: 0.75rem;
+}
+
+.level-status {
+  min-height: 1.2rem;
+  margin: 0 0 0.65rem;
+  color: #a5d6a9;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.68rem;
+}
+
+.level-status[data-state="locked"] {
+  color: #c5a587;
+}
+
+.level-card .dialog-button {
+  width: 100%;
+}
+
+.instructions-grid article {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.instructions-grid p {
+  margin-top: 0;
+  margin-bottom: 0;
+  color: #d0c8b3;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.settings-card {
+  width: min(100%, 36rem);
+}
+
+.settings-card .audio-controls {
+  margin: 1.2rem auto 0;
+  padding: 0.9rem;
+  border: 1px solid rgb(217 188 136 / 24%);
+  background: rgb(23 29 23 / 76%);
+}
+
 .game-controls {
   display: flex;
   width: min(100%, 1040px);
@@ -125,7 +305,16 @@ h1 {
   accent-color: #d9bc88;
 }
 
+.audio-status {
+  width: 100%;
+  color: #a9a58f;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.62rem;
+  text-align: center;
+}
+
 .game-controls .audio-status {
+  width: auto;
   min-width: 13rem;
   font-size: 0.6rem;
 }
@@ -738,9 +927,16 @@ h1 {
   font: inherit;
 }
 
-.tutorial-panel > .dialog-button {
-  display: block;
-  margin: 0 auto;
+.tutorial-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.tutorial-actions .dialog-button {
+  min-width: 10rem;
 }
 
 .pause-panel {
@@ -755,6 +951,41 @@ h1 {
 
 .pause-panel > p:not(.eyebrow) {
   margin-bottom: 1rem;
+}
+
+.pause-panel:not([hidden]) {
+  animation: pause-enter 0.2s ease-out both;
+}
+
+.pause-actions {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.pause-actions .dialog-button {
+  width: 100%;
+}
+
+@keyframes menu-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pause-enter {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 .game-status[data-state="error"] {
@@ -807,6 +1038,15 @@ h1 {
   .tutorial-grid {
     grid-template-columns: 1fr;
   }
+
+  .level-cards,
+  .instructions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .menu-overlay {
+    place-items: start center;
+  }
 }
 
 noscript {
@@ -826,9 +1066,18 @@ noscript {
   .game-container {
     height: 330px;
   }
+
+  .menu-overlay {
+    place-items: start center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .menu-overlay:not([hidden]),
+  .pause-panel:not([hidden]) {
+    animation: none;
+  }
+
   .results-panel[data-state] {
     animation: none;
   }

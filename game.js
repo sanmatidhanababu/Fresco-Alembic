@@ -513,7 +513,7 @@ const apparatus = {
 const gameSession = {
   status: "ready",
   started: false,
-  paused: false,
+  paused: true,
   plasterRemaining: GAME_RULES.plasterDryingSeconds,
   elapsedSeconds: 0,
   lastHudSecond: null,
@@ -523,8 +523,13 @@ const gameSession = {
 
 const tutorialState = {
   completed: false,
-  open: true,
+  open: false,
   wasPaused: false,
+};
+
+const menuState = {
+  screen: "main-menu",
+  settingsReturnScreen: "main-menu",
 };
 
 const purificationState = {
@@ -614,6 +619,7 @@ let dualRouteHudElements = {};
 let pauseButton;
 let resumeButton;
 let tutorialButton;
+let tutorialBackButton;
 let tutorialCompleteButton;
 let tutorialStatusElement;
 let tutorialPanel;
@@ -630,6 +636,29 @@ let resultsProgressionElement;
 let retryButton;
 let restartButton;
 let continueButton;
+let mainMenuPanel;
+let levelSelectPanel;
+let instructionsPanel;
+let settingsPanel;
+let gameControls;
+let gameHud;
+let menuPlayButton;
+let menuLevelSelectButton;
+let menuInstructionsButton;
+let menuSettingsButton;
+let levelOneStartButton;
+let levelTwoStartButton;
+let levelTwoStatusElement;
+let levelSelectBackButton;
+let instructionsLevelSelectButton;
+let instructionsBackButton;
+let settingsBackButton;
+let settingsButton;
+let pauseSettingsButton;
+let pauseRestartButton;
+let pauseMainMenuButton;
+let resultsLevelSelectButton;
+let resultsMainMenuButton;
 let audioVolumeInput;
 let audioMuteButton;
 let audioStatusElement;
@@ -675,6 +704,7 @@ function initializeGame() {
   pauseButton = document.getElementById("pause-button");
   resumeButton = document.getElementById("resume-button");
   tutorialButton = document.getElementById("tutorial-button");
+  tutorialBackButton = document.getElementById("tutorial-back-button");
   tutorialCompleteButton = document.getElementById("tutorial-complete");
   tutorialStatusElement = document.getElementById("tutorial-status");
   tutorialPanel = document.getElementById("tutorial-panel");
@@ -691,6 +721,29 @@ function initializeGame() {
   retryButton = document.getElementById("retry-button");
   restartButton = document.getElementById("restart-button");
   continueButton = document.getElementById("continue-button");
+  mainMenuPanel = document.getElementById("main-menu-panel");
+  levelSelectPanel = document.getElementById("level-select-panel");
+  instructionsPanel = document.getElementById("instructions-panel");
+  settingsPanel = document.getElementById("settings-panel");
+  gameControls = document.getElementById("game-controls");
+  gameHud = document.querySelector(".game-hud");
+  menuPlayButton = document.getElementById("menu-play-button");
+  menuLevelSelectButton = document.getElementById("menu-level-select-button");
+  menuInstructionsButton = document.getElementById("menu-instructions-button");
+  menuSettingsButton = document.getElementById("menu-settings-button");
+  levelOneStartButton = document.getElementById("level-one-start-button");
+  levelTwoStartButton = document.getElementById("level-two-start-button");
+  levelTwoStatusElement = document.getElementById("level-two-status");
+  levelSelectBackButton = document.getElementById("level-select-back-button");
+  instructionsLevelSelectButton = document.getElementById("instructions-level-select-button");
+  instructionsBackButton = document.getElementById("instructions-back-button");
+  settingsBackButton = document.getElementById("settings-back-button");
+  settingsButton = document.getElementById("settings-button");
+  pauseSettingsButton = document.getElementById("pause-settings-button");
+  pauseRestartButton = document.getElementById("pause-restart-button");
+  pauseMainMenuButton = document.getElementById("pause-main-menu-button");
+  resultsLevelSelectButton = document.getElementById("results-level-select-button");
+  resultsMainMenuButton = document.getElementById("results-main-menu-button");
   audioVolumeInput = document.getElementById("audio-volume");
   audioMuteButton = document.getElementById("audio-mute-button");
   audioStatusElement = document.getElementById("audio-status");
@@ -704,11 +757,18 @@ function initializeGame() {
     || !sentryAwarenessElement || !singleRouteHudElement || !dualRouteHudElement
     || !Object.values(dualRouteHudElements).every((elements) => Object.values(elements).every(Boolean))
     || !pauseButton || !resumeButton || !tutorialButton
-    || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel
+    || !tutorialBackButton || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel
     || !levelOneTutorialContent || !levelTwoTutorialContent || !pausePanel
     || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
     || !resultsSummaryElement || !resultsPurityElement || !resultsElapsedElement
     || !resultsProgressionElement || !retryButton || !restartButton || !continueButton
+    || !mainMenuPanel || !levelSelectPanel || !instructionsPanel || !settingsPanel
+    || !gameControls || !gameHud || !menuPlayButton || !menuLevelSelectButton
+    || !menuInstructionsButton || !menuSettingsButton || !levelOneStartButton
+    || !levelTwoStartButton || !levelTwoStatusElement || !levelSelectBackButton
+    || !instructionsLevelSelectButton || !instructionsBackButton || !settingsBackButton
+    || !settingsButton || !pauseSettingsButton || !pauseRestartButton || !pauseMainMenuButton
+    || !resultsLevelSelectButton || !resultsMainMenuButton
     || !audioVolumeInput || !audioMuteButton || !audioStatusElement) {
     throw new Error("A required game, HUD, or status element is missing.");
   }
@@ -728,10 +788,27 @@ function initializeGame() {
   pauseButton.addEventListener("click", togglePause);
   resumeButton.addEventListener("click", resumeGame);
   tutorialButton.addEventListener("click", openTutorial);
+  tutorialBackButton.addEventListener("click", closeTutorial);
   tutorialCompleteButton.addEventListener("click", completeTutorial);
   retryButton.addEventListener("click", restartCurrentLevel);
   restartButton.addEventListener("click", restartCurrentLevel);
   continueButton.addEventListener("click", continueToLevelTwo);
+  menuPlayButton.addEventListener("click", startLevelOneFromMenu);
+  menuLevelSelectButton.addEventListener("click", openLevelSelection);
+  menuInstructionsButton.addEventListener("click", openInstructions);
+  menuSettingsButton.addEventListener("click", openSettings);
+  levelOneStartButton.addEventListener("click", startLevelOneFromMenu);
+  levelTwoStartButton.addEventListener("click", startLevelTwoFromMenu);
+  levelSelectBackButton.addEventListener("click", returnToMainMenu);
+  instructionsLevelSelectButton.addEventListener("click", openLevelSelection);
+  instructionsBackButton.addEventListener("click", returnToMainMenu);
+  settingsBackButton.addEventListener("click", closeSettings);
+  settingsButton.addEventListener("click", openSettings);
+  pauseSettingsButton.addEventListener("click", openSettings);
+  pauseRestartButton.addEventListener("click", restartCurrentLevel);
+  pauseMainMenuButton.addEventListener("click", returnToMainMenu);
+  resultsLevelSelectButton.addEventListener("click", openLevelSelection);
+  resultsMainMenuButton.addEventListener("click", returnToMainMenu);
 
   if ("ResizeObserver" in window) {
     resizeObserver = new ResizeObserver(resizeCanvas);
@@ -740,12 +817,13 @@ function initializeGame() {
 
   resizeCanvas();
   gameState.status = "ready";
+  setMenuScreen("main-menu", false);
   updateControlUI();
   statusElement.textContent = getApparatusStatus();
   statusElement.dataset.state = "ready";
   updateHud();
   updateSentryHud();
-  tutorialCompleteButton.focus();
+  menuPlayButton.focus();
   requestAnimationFrame(gameLoop);
 }
 
@@ -833,36 +911,76 @@ function handleKeyboardInput(event) {
   }
 }
 
+function trapDialogFocus(event, dialog) {
+  if (event.key !== "Tab") return;
+  const focusable = Array.from(dialog.querySelectorAll(
+    "button:not(:disabled):not([hidden]), input:not(:disabled):not([hidden])",
+  ));
+  if (focusable.length === 0) return;
+
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 function handleGlobalKeyboardInput(event) {
-  if (tutorialState.open) {
-    if (event.key === "Tab") {
+  if (menuState.screen === "settings") {
+    if (event.key === "Escape") {
       event.preventDefault();
-      tutorialCompleteButton.focus();
+      closeSettings();
+    } else {
+      trapDialogFocus(event, settingsPanel);
     }
     return;
   }
 
-  if (gameSession.paused && event.key === "Tab") {
-    event.preventDefault();
-    resumeButton.focus();
+  if (menuState.screen === "level-select" || menuState.screen === "instructions") {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      returnToMainMenu();
+    } else {
+      trapDialogFocus(event, menuState.screen === "level-select" ? levelSelectPanel : instructionsPanel);
+    }
     return;
   }
 
-  if (gameSession.status === "lost" || gameSession.status === "won") {
-    if (event.key === "Tab") {
-      const buttons = Array.from(resultsPanelElement.querySelectorAll("button:not([hidden]):not(:disabled)"));
-      if (buttons.length === 0) return;
-      const firstButton = buttons[0];
-      const lastButton = buttons[buttons.length - 1];
-      if (event.shiftKey && (document.activeElement === firstButton
-        || !resultsPanelElement.contains(document.activeElement))) {
-        event.preventDefault();
-        lastButton.focus();
-      } else if (!event.shiftKey && (document.activeElement === lastButton
-        || !resultsPanelElement.contains(document.activeElement))) {
-        event.preventDefault();
-        firstButton.focus();
-      }
+  if (menuState.screen === "main-menu") {
+    trapDialogFocus(event, mainMenuPanel);
+    return;
+  }
+
+  if (menuState.screen === "tutorial") {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeTutorial();
+    } else {
+      trapDialogFocus(event, tutorialPanel);
+    }
+    return;
+  }
+
+  if (menuState.screen === "pause") {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      resumeGame();
+    } else {
+      trapDialogFocus(event, pausePanel);
+    }
+    return;
+  }
+
+  if (menuState.screen === "results") {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      returnToMainMenu();
+    } else {
+      trapDialogFocus(event, resultsPanelElement);
     }
     return;
   }
@@ -885,52 +1003,175 @@ function handleGlobalKeyboardInput(event) {
 
 function updateControlUI() {
   const terminal = gameSession.status === "lost" || gameSession.status === "won";
+  const gameControlsAvailable = menuState.screen === "game" || menuState.screen === "pause";
   pauseButton.textContent = gameSession.paused ? "Resume (P)" : "Pause (P)";
   pauseButton.setAttribute("aria-pressed", String(gameSession.paused));
-  pauseButton.disabled = tutorialState.open || terminal;
-  tutorialButton.disabled = tutorialState.open || terminal;
+  pauseButton.disabled = !gameControlsAvailable || tutorialState.open || terminal;
+  tutorialButton.disabled = !gameControlsAvailable || tutorialState.open || terminal;
+  settingsButton.disabled = !gameControlsAvailable || tutorialState.open || terminal;
   tutorialStatusElement.textContent = tutorialState.completed ? "Tutorial complete" : "Tutorial not complete";
   tutorialCompleteButton.textContent = activeLevel.number === 2
     ? "Enter the lanes"
     : tutorialState.completed ? "Continue experiment" : "Begin experiment";
+  tutorialBackButton.textContent = menuState.tutorialReturnScreen === "level-select"
+    ? "Back to level selection"
+    : menuState.tutorialReturnScreen === "pause"
+      ? "Back to pause menu"
+      : menuState.tutorialReturnScreen === "game" ? "Close tutorial" : "Back to main menu";
+}
+
+function setMenuScreen(screen, focus = true) {
+  menuState.screen = screen;
+  const panels = {
+    "main-menu": mainMenuPanel,
+    "level-select": levelSelectPanel,
+    instructions: instructionsPanel,
+    settings: settingsPanel,
+    tutorial: tutorialPanel,
+    pause: pausePanel,
+    results: resultsPanelElement,
+  };
+  for (const [panelName, panel] of Object.entries(panels)) {
+    panel.hidden = panelName !== screen;
+  }
+
+  const menuOnly = ["main-menu", "level-select", "instructions", "settings"].includes(screen);
+  gameHud.hidden = menuOnly;
+  statusElement.hidden = menuOnly;
+  gameControls.hidden = screen !== "game" && screen !== "pause";
+  if (screen === "level-select") updateLevelSelection();
+  if (screen === "settings") {
+    settingsBackButton.textContent = menuState.settingsReturnScreen === "pause"
+      ? "Return to pause menu" : "Back";
+  }
+  if (screen === "tutorial") updateControlUI();
+
+  const panel = panels[screen];
+  if (focus && panel) {
+    const target = panel.querySelector(
+      "button:not(:disabled):not([hidden]), input:not(:disabled):not([hidden])",
+    );
+    if (target) target.focus();
+  }
+}
+
+function updateLevelSelection() {
+  const unlocked = progressionState.level2Unlocked;
+  levelTwoStartButton.disabled = !unlocked;
+  levelTwoStartButton.textContent = !unlocked
+    ? "Level 2 locked"
+    : progressionState.level2Complete ? "Replay Level 2" : "Begin Level 2";
+  levelTwoStatusElement.textContent = !unlocked
+    ? "Locked · Complete Level 1 to unlock"
+    : progressionState.level2Complete ? "Complete · Replay any time" : "Unlocked · Twin Distillation";
+  levelTwoStatusElement.dataset.state = unlocked ? "unlocked" : "locked";
+}
+
+function openLevelSelection() {
+  setMenuScreen("level-select");
+}
+
+function openInstructions() {
+  setMenuScreen("instructions");
+}
+
+function openSettings() {
+  if (menuState.screen === "tutorial" || menuState.screen === "results") return;
+  if (menuState.screen === "game") {
+    gameSession.paused = true;
+    menuState.settingsReturnScreen = "pause";
+    updateControlUI();
+    updateHud();
+  } else {
+    menuState.settingsReturnScreen = menuState.screen;
+  }
+  setMenuScreen("settings");
+}
+
+function closeSettings() {
+  const returnScreen = menuState.settingsReturnScreen;
+  if (returnScreen === "pause") {
+    gameSession.paused = true;
+    setMenuScreen("pause");
+    updateControlUI();
+    updateHud();
+    return;
+  }
+  setMenuScreen(returnScreen || "main-menu");
+}
+
+function returnToMainMenu() {
+  gameSession.paused = true;
+  tutorialState.open = false;
+  tutorialState.wasPaused = false;
+  setMenuScreen("main-menu");
+  updateControlUI();
+  updateHud();
+}
+
+function startLevelOneFromMenu() {
+  const returnScreen = menuState.screen;
+  activeLevel = GAME_LEVEL;
+  restartLevelOne();
+  openTutorial(returnScreen);
+}
+
+function startLevelTwoFromMenu() {
+  if (!progressionState.level2Unlocked) return;
+  activeLevel = LEVEL_TWO;
+  restartLevelTwo("level-select");
 }
 
 function togglePause() {
-  if (tutorialState.open || gameSession.status === "lost" || gameSession.status === "won") return;
+  if ((menuState.screen !== "game" && menuState.screen !== "pause")
+    || tutorialState.open || gameSession.status === "lost" || gameSession.status === "won") return;
   if (gameSession.paused) {
     resumeGame();
     return;
   }
 
   gameSession.paused = true;
-  pausePanel.hidden = false;
+  setMenuScreen("pause");
   updateControlUI();
   updateHud();
-  resumeButton.focus();
 }
 
 function resumeGame() {
   if (!gameSession.paused || tutorialState.open) return;
   gameSession.paused = false;
-  pausePanel.hidden = true;
+  setMenuScreen("game", false);
   gameState.lastFrameTime = null;
   updateControlUI();
   updateHud();
   canvas.focus({ preventScroll: true });
 }
 
-function openTutorial() {
+function openTutorial(returnScreen = menuState.screen) {
   if (tutorialState.open || gameSession.status === "lost" || gameSession.status === "won") return;
+  menuState.tutorialReturnScreen = returnScreen;
   updateTutorialContent();
   tutorialState.wasPaused = gameSession.paused;
   tutorialState.open = true;
   gameSession.paused = true;
-  pausePanel.hidden = true;
-  tutorialPanel.hidden = false;
+  setMenuScreen("tutorial");
   gameState.lastFrameTime = null;
   updateControlUI();
   updateHud();
   tutorialCompleteButton.focus();
+}
+
+function closeTutorial() {
+  if (!tutorialState.open) return;
+  const returnScreen = menuState.tutorialReturnScreen || "main-menu";
+  tutorialState.open = false;
+  tutorialState.wasPaused = false;
+  gameSession.paused = returnScreen === "pause"
+    || (returnScreen !== "game" && returnScreen !== "tutorial");
+  setMenuScreen(returnScreen, false);
+  gameState.lastFrameTime = null;
+  updateControlUI();
+  updateHud();
+  if (returnScreen === "game") canvas.focus({ preventScroll: true });
 }
 
 function updateTutorialContent() {
@@ -948,9 +1189,8 @@ function completeTutorial() {
   audioManager.unlock();
   tutorialState.completed = true;
   tutorialState.open = false;
-  tutorialPanel.hidden = true;
   gameSession.paused = tutorialState.wasPaused;
-  pausePanel.hidden = !gameSession.paused;
+  setMenuScreen(gameSession.paused ? "pause" : "game", false);
   gameState.lastFrameTime = null;
   gameState.sceneTransitionRemaining = gameSession.paused ? 0 : 0.42;
   updateControlUI();
@@ -1517,21 +1757,18 @@ function showResults() {
   retryButton.textContent = `Retry ${levelLabel}`;
   restartButton.textContent = `Restart ${levelLabel}`;
   continueButton.hidden = !(victory && activeLevel.number === 1 && progressionState.level2Unlocked);
-  resultsPanelElement.hidden = false;
-
-  const firstButton = resultsPanelElement.querySelector("button:not([hidden]):not(:disabled)");
-  firstButton.focus();
+  setMenuScreen("results");
 }
 
 function continueToLevelTwo() {
   if (!progressionState.level2Unlocked || activeLevel.number !== 1) return;
   activeLevel = LEVEL_TWO;
-  restartLevelTwo();
+  restartLevelTwo("level-select");
 }
 
 function restartCurrentLevel() {
   if (activeLevel.number === 2) {
-    restartLevelTwo();
+    restartLevelTwo(menuState.screen === "pause" ? "pause" : "level-select");
   } else {
     restartLevelOne();
   }
@@ -1651,7 +1888,7 @@ function configureLevelTwoNetwork() {
   apparatus.hoveredValveId = null;
 }
 
-function restartLevelTwo() {
+function restartLevelTwo(tutorialReturnScreen = menuState.screen) {
   configureLevelTwoNetwork();
 
   gameSession.status = "ready";
@@ -1679,12 +1916,11 @@ function restartLevelTwo() {
   purificationState.status = "ready";
   tutorialState.open = true;
   tutorialState.wasPaused = false;
+  menuState.tutorialReturnScreen = tutorialReturnScreen;
   resetSentries();
 
-  resultsPanelElement.hidden = true;
-  pausePanel.hidden = true;
-  tutorialPanel.hidden = false;
   updateTutorialContent();
+  setMenuScreen("tutorial", false);
   canvas.style.cursor = "default";
   statusElement.dataset.state = "ready";
   statusElement.textContent = getApparatusStatus();
@@ -1701,7 +1937,55 @@ function formatElapsedTime(seconds) {
   return `${minutes}:${remainingSeconds}`;
 }
 
+function configureLevelOneNetwork() {
+  const chamber = {
+    id: "elixir-condenser",
+    label: "ELIXIR CONDENSER",
+    x: 0.5,
+    y: 0.5,
+    width: 0.09,
+    height: 0.18,
+    side: "elixir",
+    condensate: 0,
+    capacity: 0.44,
+    purity: 0,
+    liquidType: "empty",
+  };
+  const flask = {
+    id: "elixir-flask",
+    label: "ELIXIR",
+    x: 0.5,
+    y: 0.77,
+    side: "elixir",
+    amount: 0,
+    capacity: 0.62,
+    temperature: GAME_LEVEL.rules.ambientTemperature,
+    warning: false,
+    purity: 0,
+    liquidType: "empty",
+  };
+
+  apparatus.vessel = { id: "heating-vessel", x: 0.5, y: 0.61, radiusX: 0.066, radiusY: 0.098 };
+  apparatus.chambers = [chamber];
+  apparatus.flasks = [flask];
+  apparatus.pipes = [
+    { id: "steam-riser", kind: "feed", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]], speed: 0.32, phase: 0, flowing: false },
+    { id: "elixir-header", kind: "feed", valveId: "steam", points: [[0.5, 0.355], [0.5, 0.41]], speed: 0.24, phase: 0.32, flowing: false },
+    { id: "elixir-drain", kind: "drain", side: "elixir", valveId: "elixir-outlet", points: [[0.5, 0.59], [0.5, 0.65], [0.5, 0.69]], speed: 0.3, phase: 0.12, flowing: false },
+  ];
+  apparatus.valves = [
+    { id: "steam", label: "STEAM FEED", x: 0.5, y: 0.355, open: false, angle: 0 },
+    { id: "elixir-outlet", label: "ELIXIR OUTLET", x: 0.5, y: 0.65, open: false, angle: 0 },
+  ];
+  apparatus.routes = [];
+  apparatus.vesselLiquid = GAME_LEVEL.initialState.vesselLiquid;
+  apparatus.heat = GAME_LEVEL.initialState.heat;
+  apparatus.steamFlow = 0;
+  apparatus.hoveredValveId = null;
+}
+
 function restartLevelOne() {
+  configureLevelOneNetwork();
   gameSession.status = "ready";
   gameSession.started = false;
   gameSession.paused = false;
@@ -1753,9 +2037,7 @@ function restartLevelOne() {
   tutorialState.wasPaused = false;
   resetSentries();
 
-  resultsPanelElement.hidden = true;
-  pausePanel.hidden = true;
-  tutorialPanel.hidden = true;
+  setMenuScreen("game", false);
   canvas.style.cursor = "default";
   statusElement.dataset.state = "ready";
   statusElement.textContent = getApparatusStatus();

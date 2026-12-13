@@ -26,7 +26,122 @@
         >
           Your browser does not support the HTML canvas element.
         </canvas>
-        <aside class="game-hud" aria-label="Game HUD and simulation status">
+        <section
+          id="main-menu-panel"
+          class="menu-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="main-menu-title"
+        >
+          <div class="menu-card main-menu-card">
+            <p class="eyebrow">The Renaissance workshop</p>
+            <h2 id="main-menu-title">Fresco Alembic</h2>
+            <p class="menu-intro">A quiet study in heat, patience, and the art of distillation.</p>
+            <div class="menu-actions">
+              <button id="menu-play-button" class="dialog-button menu-primary" type="button">Play</button>
+              <button id="menu-level-select-button" class="dialog-button" type="button">Level selection</button>
+              <button id="menu-instructions-button" class="dialog-button" type="button">Instructions</button>
+              <button id="menu-settings-button" class="dialog-button" type="button">Settings</button>
+            </div>
+          </div>
+        </section>
+        <section
+          id="level-select-panel"
+          class="menu-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="level-select-title"
+          hidden
+        >
+          <div class="menu-card">
+            <p class="eyebrow">Choose a study</p>
+            <h2 id="level-select-title">Level selection</h2>
+            <div class="level-cards">
+              <article class="level-card">
+                <p class="eyebrow">Level 1</p>
+                <h3>The First Distillation</h3>
+                <p>A guided introduction to the alembic, purity, and flask temperature.</p>
+                <span class="level-status">Available</span>
+                <button id="level-one-start-button" class="dialog-button menu-primary" type="button">Begin Level 1</button>
+              </article>
+              <article class="level-card">
+                <p class="eyebrow">Level 2</p>
+                <h3>Twin Distillation</h3>
+                <p>Separate Solar and Lunar routes while sentries patrol the central walkway.</p>
+                <span id="level-two-status" class="level-status" role="status" aria-live="polite">Locked · Complete Level 1 to unlock</span>
+                <button
+                  id="level-two-start-button"
+                  class="dialog-button menu-primary"
+                  type="button"
+                  aria-describedby="level-two-status"
+                  disabled
+                >Level 2 locked</button>
+              </article>
+            </div>
+            <div class="menu-actions menu-actions-secondary">
+              <button id="level-select-back-button" class="dialog-button" type="button">Back to main menu</button>
+            </div>
+          </div>
+        </section>
+        <section
+          id="instructions-panel"
+          class="menu-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="instructions-title"
+          hidden
+        >
+          <div class="menu-card">
+            <p class="eyebrow">Field notes</p>
+            <h2 id="instructions-title">Instructions</h2>
+            <div class="instructions-grid">
+              <article>
+                <h3>Guide the vapor</h3>
+                <p>Open the feed and matching outlet valves. Only vapor at the target purity can fill its collection flask.</p>
+              </article>
+              <article>
+                <h3>Mind the heat and time</h3>
+                <p>Watch flask temperatures and the lime-plaster timer in the HUD. Close valves to stop flow and let flasks cool.</p>
+              </article>
+              <article>
+                <h3>Work quietly</h3>
+                <p>Valve clanks and running steam can draw nearby sentries from suspicion into alert.</p>
+              </article>
+              <article>
+                <h3>Controls</h3>
+                <p>Click a valve or focus the canvas and use the arrow keys, then Enter or Space. Press P or Escape to pause or resume.</p>
+              </article>
+            </div>
+            <div class="menu-actions menu-actions-secondary">
+              <button id="instructions-level-select-button" class="dialog-button menu-primary" type="button">Choose a level</button>
+              <button id="instructions-back-button" class="dialog-button" type="button">Back to main menu</button>
+            </div>
+          </div>
+        </section>
+        <section
+          id="settings-panel"
+          class="menu-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="settings-title"
+          hidden
+        >
+          <div class="menu-card settings-card">
+            <p class="eyebrow">Workshop preferences</p>
+            <h2 id="settings-title">Settings</h2>
+            <p class="menu-intro">Adjust the synthesized workshop soundtrack and effects.</p>
+            <div class="audio-controls" role="group" aria-label="Audio settings">
+              <label for="audio-volume">Master volume</label>
+              <input id="audio-volume" type="range" min="0" max="100" value="32">
+              <button id="audio-mute-button" type="button" aria-pressed="false">Mute audio</button>
+              <span id="audio-status" class="audio-status" role="status" aria-live="polite">Audio starts after interaction</span>
+            </div>
+            <div class="menu-actions menu-actions-secondary">
+              <button id="settings-back-button" class="dialog-button menu-primary" type="button">Back</button>
+            </div>
+          </div>
+        </section>
+        <aside class="game-hud" aria-label="Game HUD and simulation status" hidden>
           <div class="hud-topline">
             <div class="hud-timer">
               <span class="hud-label">Lime plaster</span>
@@ -113,7 +228,7 @@
           <p id="overheating-warning" class="hud-overheating-warning" role="status" aria-live="polite" hidden></p>
           <p id="current-objective" class="hud-objective">Guided challenge · Open Steam, then the Elixir outlet.</p>
         </aside>
-        <p id="game-status" class="game-status" role="status" aria-live="polite">
+        <p id="game-status" class="game-status" role="status" aria-live="polite" hidden>
           Preparing the studio...
         </p>
         <section
@@ -143,9 +258,11 @@
             <button id="retry-button" class="dialog-button" type="button" hidden>Retry Level 1</button>
             <button id="restart-button" class="dialog-button" type="button" hidden>Restart Level 1</button>
             <button id="continue-button" class="dialog-button" type="button" hidden>Continue to Level 2</button>
+            <button id="results-level-select-button" class="dialog-button" type="button">Level selection</button>
+            <button id="results-main-menu-button" class="dialog-button" type="button">Main menu</button>
           </div>
         </section>
-        <section id="tutorial-panel" class="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+        <section id="tutorial-panel" class="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title" hidden>
           <div id="tutorial-level-one">
             <div class="tutorial-heading">
               <p class="eyebrow">Field notes</p>
@@ -204,26 +321,29 @@
               </article>
             </div>
           </div>
-          <button id="tutorial-complete" class="dialog-button" type="button">Begin experiment</button>
+          <div class="tutorial-actions">
+            <button id="tutorial-back-button" class="dialog-button" type="button">Back to main menu</button>
+            <button id="tutorial-complete" class="dialog-button menu-primary" type="button">Begin experiment</button>
+          </div>
         </section>
         <section id="pause-panel" class="pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
           <p class="eyebrow">Experiment paused</p>
           <h2 id="pause-title">The workshop rests</h2>
           <p>The timer, heating, and liquid flow are paused.</p>
-          <button id="resume-button" class="dialog-button" type="button">Resume experiment</button>
+          <div class="pause-actions">
+            <button id="resume-button" class="dialog-button menu-primary" type="button">Resume experiment</button>
+            <button id="pause-settings-button" class="dialog-button" type="button">Settings</button>
+            <button id="pause-restart-button" class="dialog-button" type="button">Restart level</button>
+            <button id="pause-main-menu-button" class="dialog-button" type="button">Main menu</button>
+          </div>
         </section>
       </section>
 
-      <nav class="game-controls" aria-label="Game controls">
+      <nav id="game-controls" class="game-controls" aria-label="Game controls" hidden>
         <button id="pause-button" type="button" aria-pressed="false" disabled>Pause (P)</button>
         <button id="tutorial-button" type="button" disabled>Review tutorial</button>
+        <button id="settings-button" type="button">Settings</button>
         <span id="tutorial-status" role="status" aria-live="polite">Tutorial not complete</span>
-        <div class="audio-controls" role="group" aria-label="Audio settings">
-          <label for="audio-volume">Master volume</label>
-          <input id="audio-volume" type="range" min="0" max="100" value="32">
-          <button id="audio-mute-button" type="button" aria-pressed="false">Mute audio</button>
-          <span id="audio-status" class="audio-status" role="status" aria-live="polite">Audio starts after interaction</span>
-        </div>
       </nav>
 
       <footer class="game-footer">
