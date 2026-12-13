@@ -1062,6 +1062,8 @@ function triggerGameOver(reason) {
 
 function triggerPurificationSuccess() {
   if (gameSession.status === "won" || gameSession.status === "lost") return;
+  if (activeLevel.number === 2
+    && !apparatus.routes.every((route) => route.status === "complete")) return;
 
   gameSession.status = "won";
   if (activeLevel.number === 1) {
