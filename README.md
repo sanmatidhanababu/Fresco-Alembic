@@ -1,21 +1,69 @@
 # Fresco Alembic
 
-A 2D HTML5 Canvas alchemy game featuring a guided Renaissance distillation challenge.
+Fresco Alembic is a Renaissance-inspired, two-level alchemy and stealth game built with HTML, CSS, and JavaScript. Operate a mosaic-decorated copper alembic, guide vapor through its valves and condensers, and isolate pure elixir before the lime plaster dries. In the second level, manage two independent distillation lanes while sentries react to workshop noise.
 
-## Run locally
+## Run the game
 
-Open `index.html` in a modern browser. The main menu opens over the responsive, high-DPI canvas scene; the game runs without additional dependencies or a build step.
+1. Download or clone this project.
+2. Open `index.html` directly in a modern desktop or mobile browser.
+3. Choose **Play** for the guided first level, or use **Level selection**, **Instructions**, or **Settings** from the main menu.
 
-The canvas includes a Renaissance dome laboratory with fresco panels, stone architecture, wooden scaffolding, a central walkway, and one interactive mosaic-decorated alembic network. Level 1 has one condenser, one elixir flask, and two valves: the Steam feed and Elixir outlet. Hover and click a valve or focus the canvas and use the arrow keys followed by Enter or Space. Move the pointer elsewhere over the canvas to shift the ambient light. Resizing the browser or game area updates the canvas dimensions automatically.
+No package installation, build step, server, or external assets are required. The game uses relative links to `style.css` and `game.js`, so keep these files alongside `index.html`. Use a current browser with HTML Canvas 2D support; Web Audio is optional, and the game remains playable if it is unavailable or blocked.
 
-Flowing pipes carry a small number of moving liquid beads and condensation drops. Steam, flask heat, sentry alerts, and run outcomes use restrained visual effects that keep gameplay readable.
+## How to play
 
-Two sentries patrol separate sections of the central walkway. Valve changes create simulated clanks, and active steam adds a periodic hiss; nearby sentries move from idle or patrol to suspicious, then alerted after repeated or loud noise. They return to patrol after the workshop stays quiet. Awareness states and sound pulses are shown in the scene and HUD; noise is simulated and never uses a microphone.
+Open the **Steam** feed and the matching elixir outlet to heat the vessel and run vapor through the distillation route. Keep the route open while the vapor reaches the required purity and the collection flask fills. The HUD shows the timer, objective, valve states, purity, flask fill, temperature, and sentry awareness.
 
-Original sound effects are synthesized locally with the Web Audio API, so no external audio assets are required. The soundtrack and effects include workshop ambience, liquid flow and condensation, valve movement, heating and cooling, overheating warnings, sentry footsteps and alerts, purification, and run outcomes. Audio starts after the tutorial is dismissed or the volume control is used, in accordance with browser autoplay rules. Use Master volume and Mute audio in Settings; those controls apply to both levels. If Web Audio is unavailable or blocked, the audio status reports that and gameplay remains available.
+The plaster timer starts with the first valve operation. A run ends in failure if the plaster dries or a collection flask reaches its critical temperature. Flasks cool naturally when collection stops. In Level 2, close both valves on a completed lane to stop collection and cool that flask while working on the other route.
 
-The first valve interaction starts Level 1's five-minute lime-plaster timer, with drying cracks spreading as time runs down. Open Steam and the Elixir outlet to warm the vapor; only vapor at or above 95% purity enters the condenser. Collect 0.12 units to complete the objective. The flask warms during collection and cools naturally when flow stops. Transfer slows above 60°C, warnings begin at 70°C, and 90°C ends the run; normal Level 1 completion stays below the safe-temperature threshold. The responsive HUD tracks the objective, timer, flask and condenser levels, valve states, purity, and temperature warnings.
+### Level 1 — The First Distillation
 
-The main menu offers Play, Level selection, Instructions, and Settings. Play starts the guided Level 1 challenge; Level selection always offers Level 1 and unlocks Level 2 after Level 1 is completed. Instructions summarize flow, heat, stealth, and controls. The opening tutorial guides the three challenge steps and explains valve use, purity, and temperature safety. The on-screen objective updates as you progress. Press P or Escape to pause or resume; the pause menu also provides Settings, Restart level, and Main menu. The timer and simulation stop while paused. Use Review tutorial to reopen the guide.
+- One guided alembic route and one elixir flask.
+- Collect at least **0.12 units** at **95% purity**.
+- The plaster deadline is **five minutes**.
+- Flask transfer slows above **60°C**, the warning begins at **70°C**, and **90°C** is critical.
 
-Completing Level 1 shows purity and elapsed-time results, unlocks Level 2, and offers restart, level selection, and continue actions. Victory and failure screens also provide return-to-menu navigation. Level 2, Twin Distillation, opens a split-lane scaffold scene around a central sentry walkway, with independent Solar and Lunar inputs, valves, condensers, and collection flasks. Its three-minute plaster timer is shared, but Solar needs 0.12 units at 95% purity while Lunar needs 0.14 units at 97%; the HUD tracks each target separately and liquid cannot cross between routes. Victory requires both flasks to meet their own volume and purity targets. Flask heat rises faster and cools more slowly than in Level 1: warnings begin at 58°C and 74°C ends the run. Closing a lane's valves after meeting its target stops collection and lets its flask cool while the other route runs. Valve clanks and steam hiss can make the patrolling sentries suspicious or alert; the Level 2 field notes explain the routes and controls when the level opens. If the plaster dries or either flask overheats, the failure results offer a retry for the active level. Level unlock and completion states last for the current page session.
+### Level 2 — Twin Distillation
+
+Complete both routes before the shared **three-minute** plaster deadline:
+
+| Route | Target | Minimum purity |
+| --- | ---: | ---: |
+| Solar | 0.12 units | 95% |
+| Lunar | 0.14 units | 97% |
+
+The lanes have independent inputs, valves, condensers, and flasks; their liquids do not mix. Flask transfer slows above **48°C**, warnings begin at **58°C**, and **74°C** is critical. Steam and valve noise can make nearby sentries suspicious or alert. Let the workshop quiet down to allow awareness to recover.
+
+Level 2 unlocks when Level 1 is completed. Level 2 completion and unlock progress are kept for the current page session and reset when the page is reloaded.
+
+## Controls
+
+- **Mouse:** Hover over a valve to identify it; click to open or close it.
+- **Keyboard:** Focus the canvas, use the arrow keys to select a valve, then press **Enter** or **Space** to toggle it.
+- **Pause / resume:** Press **P** or **Escape**, or use the on-screen pause button.
+- **Menu navigation:** Use the on-screen buttons for level selection, instructions, settings, restart, retry, and returning to the main menu. **Escape** backs out of Instructions, Level Selection, Settings, and the tutorial; it also returns from results to the main menu.
+
+## Progression and results
+
+The pause menu stops the simulation and provides Resume, Settings, Restart level, and Main menu actions. Victory and failure screens show the run outcome, purity, and elapsed time; they offer restart or retry and navigation to level selection or the main menu. Completing Level 1 unlocks Level 2, whose victory requires both collection targets. Progress is session-only and resets when the page is reloaded.
+
+## Audio and accessibility
+
+Sound effects and ambience are synthesized locally with the Web Audio API; there are no bundled audio files or microphone access. Audio starts after user interaction, subject to browser autoplay rules. Adjust **Master volume** or **Mute audio** in Settings; the controls apply to both levels. If audio is unavailable, the game reports its status and continues without sound.
+
+Menus provide keyboard focus management, and the interface adapts to smaller screens and reduced-motion preferences. The canvas resizes with the game area and caps its rendering pixel ratio to keep high-density displays efficient.
+
+## Technologies and project files
+
+- **HTML5:** Page structure, menus, HUD, and Canvas element.
+- **CSS:** Responsive layout, Renaissance-inspired styling, and transitions.
+- **JavaScript:** Game state, input, delta-time simulation, level progression, and rendering.
+- **Canvas 2D:** Architecture, alembic apparatus, liquid flow, sentries, and visual effects.
+- **Web Audio API:** Locally synthesized music and sound effects.
+
+The project is intentionally dependency-free:
+
+- `index.html` — launch page and accessible game interface.
+- `style.css` — presentation and responsive layouts.
+- `game.js` — simulation, controls, rendering, audio, and progression.
+- `README.md` — setup and gameplay guide.
