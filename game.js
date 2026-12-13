@@ -12,6 +12,32 @@ const gameState = {
   lastFrameTime: null,
 };
 
+const apparatus = {
+  vessel: { id: "heating-vessel", x: 0.5, y: 0.61, radiusX: 0.066, radiusY: 0.098 },
+  chambers: [
+    { id: "west-condenser", label: "WEST CONDENSER", x: 0.36, y: 0.5, width: 0.09, height: 0.18, side: "west" },
+    { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east" },
+  ],
+  flasks: [
+    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", fill: 0.08 },
+    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", fill: 0.08 },
+  ],
+  pipes: [
+    { id: "steam-riser", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]] },
+    { id: "west-header", valveId: "steam", points: [[0.5, 0.355], [0.36, 0.355], [0.36, 0.41]] },
+    { id: "east-header", valveId: "steam", points: [[0.5, 0.355], [0.64, 0.355], [0.64, 0.41]] },
+    { id: "west-drain", valveId: "west-outlet", points: [[0.36, 0.59], [0.36, 0.65], [0.36, 0.69]] },
+    { id: "east-drain", valveId: "east-outlet", points: [[0.64, 0.59], [0.64, 0.65], [0.64, 0.69]] },
+  ],
+  valves: [
+    { id: "steam", label: "STEAM FEED", x: 0.5, y: 0.355, open: false, angle: 0 },
+    { id: "west-outlet", label: "WEST OUTLET", x: 0.36, y: 0.65, open: false, angle: 0 },
+    { id: "east-outlet", label: "EAST OUTLET", x: 0.64, y: 0.65, open: false, angle: 0 },
+  ],
+  heat: 0.12,
+  hoveredValveId: null,
+};
+
 let canvas;
 let context;
 let statusElement;
@@ -34,6 +60,7 @@ function initializeGame() {
   canvas.addEventListener("pointermove", handleInput);
   canvas.addEventListener("pointerleave", handleInput);
   canvas.addEventListener("pointerdown", handleInput);
+  canvas.addEventListener("keydown", handleInput);
 
   if ("ResizeObserver" in window) {
     resizeObserver = new ResizeObserver(resizeCanvas);
@@ -42,7 +69,7 @@ function initializeGame() {
 
   resizeCanvas();
   gameState.status = "ready";
-  statusElement.textContent = "The studio is ready";
+  statusElement.textContent = getApparatusStatus();
   statusElement.dataset.state = "ready";
   requestAnimationFrame(gameLoop);
 }
@@ -64,25 +91,113 @@ function resizeCanvas() {
 }
 
 function handleInput(event) {
+  if (event.type === "keydown") {
+    handleKeyboardInput(event);
+    return;
+  }
+
   const bounds = canvas.getBoundingClientRect();
 
   if (event.type === "pointerleave") {
     gameState.pointer.x = null;
     gameState.pointer.y = null;
+    apparatus.hoveredValveId = null;
+    canvas.style.cursor = "default";
+    statusElement.textContent = getApparatusStatus();
     return;
   }
 
   gameState.pointer.x = event.clientX - bounds.left;
   gameState.pointer.y = event.clientY - bounds.top;
+  const valve = getValveAt(gameState.pointer.x, gameState.pointer.y);
+  apparatus.hoveredValveId = valve ? valve.id : null;
+  canvas.style.cursor = valve ? "pointer" : "default";
 
   if (event.type === "pointerdown") {
     gameState.pulse = 1;
+    if (valve) {
+      valve.open = !valve.open;
+      statusElement.textContent = getApparatusStatus();
+    }
+  } else if (valve) {
+    statusElement.textContent = `${valve.label}: ${valve.open ? "open" : "closed"} · click to ${valve.open ? "close" : "open"}`;
+  } else {
+    statusElement.textContent = getApparatusStatus();
   }
+}
+
+function handleKeyboardInput(event) {
+  const currentIndex = apparatus.valves.findIndex((valve) => valve.id === apparatus.hoveredValveId);
+  let nextIndex = currentIndex < 0 ? 0 : currentIndex;
+
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+    nextIndex = (nextIndex + 1) % apparatus.valves.length;
+  } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+    nextIndex = (nextIndex - 1 + apparatus.valves.length) % apparatus.valves.length;
+  } else if (event.key === "Enter" || event.key === " ") {
+    const valve = apparatus.valves[nextIndex];
+    valve.open = !valve.open;
+    apparatus.hoveredValveId = valve.id;
+    statusElement.textContent = getApparatusStatus();
+  } else {
+    return;
+  }
+
+  event.preventDefault();
+  apparatus.hoveredValveId = apparatus.valves[nextIndex].id;
+  if (event.key.startsWith("Arrow")) {
+    const valve = apparatus.valves[nextIndex];
+    statusElement.textContent = `${valve.label}: ${valve.open ? "open" : "closed"} · press Enter to ${valve.open ? "close" : "open"}`;
+  }
+}
+
+function getValveAt(x, y) {
+  const hitRadius = Math.max(21, Math.min(gameState.width, gameState.height) * 0.047);
+  return apparatus.valves.find((valve) => {
+    const dx = x - valve.x * gameState.width;
+    const dy = y - valve.y * gameState.height;
+    return dx * dx + dy * dy <= hitRadius * hitRadius;
+  });
+}
+
+function getApparatusStatus() {
+  const feed = apparatus.valves.find((valve) => valve.id === "steam");
+  const west = apparatus.valves.find((valve) => valve.id === "west-outlet");
+  const east = apparatus.valves.find((valve) => valve.id === "east-outlet");
+
+  if (!feed.open && !west.open && !east.open) return "Apparatus idle · click a valve to begin";
+  if (!feed.open) {
+    const openOutlets = [west, east].filter((valve) => valve.open);
+    const outletNames = openOutlets.map((valve) => valve.id === "west-outlet" ? "West" : "East");
+    return `${outletNames.join(" and ")} outlet${openOutlets.length > 1 ? "s" : ""} open · waiting for steam feed`;
+  }
+  if (west.open && east.open) return "Steam flowing · both collection flasks filling";
+  if (west.open) return "Steam flowing · west collection flask filling";
+  if (east.open) return "Steam flowing · east collection flask filling";
+  return "Steam feed open · heating vessel";
 }
 
 function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
+  updateApparatus(deltaTime);
+}
+
+function updateApparatus(deltaTime) {
+  const feed = apparatus.valves.find((valve) => valve.id === "steam");
+  apparatus.heat = Math.max(0, Math.min(1, apparatus.heat + (feed.open ? 0.16 : -0.06) * deltaTime));
+
+  for (const valve of apparatus.valves) {
+    const targetAngle = valve.open ? Math.PI / 4 : 0;
+    valve.angle += (targetAngle - valve.angle) * Math.min(1, deltaTime * 9);
+  }
+
+  for (const flask of apparatus.flasks) {
+    const outlet = apparatus.valves.find((valve) => valve.id === `${flask.side}-outlet`);
+    if (feed.open && outlet.open) {
+      flask.fill = Math.min(0.82, flask.fill + deltaTime * (0.018 + apparatus.heat * 0.035));
+    }
+  }
 }
 
 function renderGame() {
@@ -105,9 +220,9 @@ function renderGame() {
   drawAmbientLight(centerX, centerY, pointer, scale);
   drawScaffolding(width, height);
   drawSconces(width, height, elapsed);
-  drawAlembic(centerX, centerY, scale, elapsed, pulse);
-  drawParticles(centerX, centerY, scale, elapsed);
   drawCentralWalkway(width, height);
+  drawApparatus(width, height, elapsed, pulse);
+  drawParticles(centerX, centerY, scale, elapsed);
   drawForegroundDetails(width, height);
 }
 
@@ -570,54 +685,386 @@ function drawAmbientLight(centerX, centerY, pointer, scale) {
   context.fillRect(0, 0, gameState.width, gameState.height);
 }
 
-function drawAlembic(centerX, centerY, scale, elapsed, pulse) {
-  const sway = Math.sin(elapsed * 0.7) * 2 * scale;
-  const bulbRadius = 49 * scale;
-  const neckWidth = 28 * scale;
-  const neckHeight = 48 * scale;
-  const bulbY = centerY + 36 * scale + sway;
+function drawApparatus(width, height, elapsed, pulse) {
+  for (const pipe of apparatus.pipes) {
+    const valve = apparatus.valves.find((candidate) => candidate.id === pipe.valveId);
+    const feed = apparatus.valves.find((candidate) => candidate.id === "steam");
+    const flowing = valve.open && (pipe.id.indexOf("drain") === -1 || feed.open);
+    drawCopperPipe(pipe.points, width, height, flowing, elapsed);
+  }
+
+  for (const chamber of apparatus.chambers) {
+    drawCondenser(chamber, width, height, elapsed);
+  }
+  for (const flask of apparatus.flasks) {
+    drawCollectionFlask(flask, width, height);
+  }
+  drawHeatingVessel(width, height, elapsed, pulse);
+  drawHeatGauge(width, height);
+
+  for (const valve of apparatus.valves) {
+    drawValve(valve, width, height);
+  }
+}
+
+function drawCopperPipe(points, width, height, flowing, elapsed) {
+  const route = points.map(([x, y]) => [x * width, y * height]);
+  const pipeWidth = Math.max(4, Math.min(width, height) * 0.012);
+
+  function traceRoute() {
+    context.beginPath();
+    context.moveTo(route[0][0], route[0][1]);
+    for (let index = 1; index < route.length; index += 1) {
+      context.lineTo(route[index][0], route[index][1]);
+    }
+  }
 
   context.save();
-  context.translate(centerX, bulbY);
-  context.lineWidth = 2 * scale;
-  context.strokeStyle = "rgb(211 201 165 / 78%)";
-  context.fillStyle = "rgb(117 157 133 / 13%)";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+  traceRoute();
+  context.strokeStyle = "rgb(31 22 17 / 82%)";
+  context.lineWidth = pipeWidth + 4;
+  context.stroke();
+
+  traceRoute();
+  const copper = context.createLinearGradient(route[0][0], route[0][1], route[route.length - 1][0], route[route.length - 1][1]);
+  copper.addColorStop(0, "#704326");
+  copper.addColorStop(0.45, "#cf8b4e");
+  copper.addColorStop(1, "#80502e");
+  context.strokeStyle = copper;
+  context.lineWidth = pipeWidth;
+  context.stroke();
+
+  traceRoute();
+  context.strokeStyle = "rgb(249 198 127 / 64%)";
+  context.lineWidth = Math.max(1, pipeWidth * 0.2);
+  context.stroke();
+
+  if (flowing) {
+    traceRoute();
+    context.setLineDash([6, 8]);
+    context.lineDashOffset = -elapsed * 28;
+    context.strokeStyle = "rgb(150 218 185 / 92%)";
+    context.lineWidth = Math.max(2, pipeWidth * 0.42);
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawCondenser(chamber, width, height, elapsed) {
+  const x = chamber.x * width;
+  const y = chamber.y * height;
+  const chamberWidth = chamber.width * width;
+  const chamberHeight = chamber.height * height;
+  const halfWidth = chamberWidth / 2;
+  const halfHeight = chamberHeight / 2;
+  const steam = apparatus.valves.find((valve) => valve.id === "steam").open;
+  const liquidDepth = chamberHeight * (steam ? 0.19 + apparatus.heat * 0.11 : 0.06);
+
+  context.save();
+  context.fillStyle = "rgb(15 17 15 / 36%)";
+  context.beginPath();
+  context.ellipse(x + 3, y + halfHeight + 4, halfWidth * 0.88, 5, 0, 0, Math.PI * 2);
+  context.fill();
 
   context.beginPath();
-  context.moveTo(-neckWidth / 2, -neckHeight - bulbRadius);
-  context.lineTo(-neckWidth / 2, -bulbRadius * 0.58);
-  context.bezierCurveTo(-neckWidth / 2, -bulbRadius * 0.28, -bulbRadius, -bulbRadius * 0.24, -bulbRadius, 0);
-  context.bezierCurveTo(-bulbRadius, bulbRadius * 0.76, -bulbRadius * 0.48, bulbRadius, 0, bulbRadius);
-  context.bezierCurveTo(bulbRadius * 0.48, bulbRadius, bulbRadius, bulbRadius * 0.76, bulbRadius, 0);
-  context.bezierCurveTo(bulbRadius, -bulbRadius * 0.24, neckWidth / 2, -bulbRadius * 0.28, neckWidth / 2, -bulbRadius * 0.58);
-  context.lineTo(neckWidth / 2, -neckHeight - bulbRadius);
+  context.moveTo(x - halfWidth * 0.55, y - halfHeight);
+  context.quadraticCurveTo(x, y - halfHeight * 1.2, x + halfWidth * 0.55, y - halfHeight);
+  context.lineTo(x + halfWidth * 0.42, y + halfHeight * 0.53);
+  context.quadraticCurveTo(x, y + halfHeight * 1.13, x - halfWidth * 0.42, y + halfHeight * 0.53);
   context.closePath();
+  context.fillStyle = "rgb(177 211 192 / 14%)";
   context.fill();
-  context.stroke();
+  context.save();
+  context.clip();
 
-  context.beginPath();
-  context.moveTo(-neckWidth / 2 - 2 * scale, -neckHeight - bulbRadius);
-  context.lineTo(neckWidth / 2 + 2 * scale, -neckHeight - bulbRadius);
-  context.moveTo(-bulbRadius * 0.67, bulbRadius * 0.34);
-  context.quadraticCurveTo(0, bulbRadius * 0.48, bulbRadius * 0.67, bulbRadius * 0.34);
-  context.strokeStyle = "rgb(217 178 105 / 74%)";
-  context.stroke();
+  const liquid = context.createLinearGradient(0, y + halfHeight - liquidDepth, 0, y + halfHeight);
+  liquid.addColorStop(0, "rgb(156 215 190 / 50%)");
+  liquid.addColorStop(1, "rgb(75 146 127 / 25%)");
+  context.fillStyle = liquid;
+  context.fillRect(x - halfWidth, y + halfHeight - liquidDepth, chamberWidth, liquidDepth + 4);
 
-  const liquidGlow = context.createRadialGradient(0, 0, 2, 0, 0, bulbRadius * (0.7 + pulse * 0.25));
-  liquidGlow.addColorStop(0, `rgb(217 178 105 / ${0.22 + pulse * 0.16})`);
-  liquidGlow.addColorStop(1, "rgb(217 178 105 / 0%)");
-  context.fillStyle = liquidGlow;
-  context.beginPath();
-  context.arc(0, 0, bulbRadius * 0.72, 0, Math.PI * 2);
-  context.fill();
-
+  for (let index = 0; index < 3; index += 1) {
+    const drift = Math.sin(elapsed * 1.6 + index * 2.2 + x) * halfWidth * 0.22;
+    const bubbleY = y + halfHeight * (0.25 - index * 0.3);
+    context.beginPath();
+    context.arc(x + drift, bubbleY, Math.max(1.3, chamberWidth * 0.018), 0, Math.PI * 2);
+    context.fillStyle = `rgb(215 236 213 / ${steam ? 0.5 : 0.18})`;
+    context.fill();
+  }
   context.restore();
 
   context.beginPath();
-  context.ellipse(centerX, bulbY + bulbRadius + 13 * scale, bulbRadius * 1.35, 7 * scale, 0, 0, Math.PI * 2);
-  context.strokeStyle = "rgb(207 181 121 / 26%)";
+  context.moveTo(x - halfWidth * 0.55, y - halfHeight);
+  context.quadraticCurveTo(x, y - halfHeight * 1.2, x + halfWidth * 0.55, y - halfHeight);
+  context.lineTo(x + halfWidth * 0.42, y + halfHeight * 0.53);
+  context.quadraticCurveTo(x, y + halfHeight * 1.13, x - halfWidth * 0.42, y + halfHeight * 0.53);
+  context.closePath();
+  context.strokeStyle = "rgb(220 227 194 / 86%)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.strokeStyle = "rgb(241 214 158 / 76%)";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.ellipse(x, y - halfHeight, halfWidth * 0.57, 4, 0, 0, Math.PI * 2);
+  context.stroke();
+  context.beginPath();
+  context.ellipse(x, y + halfHeight * 0.53, halfWidth * 0.44, 4, 0, 0, Math.PI * 2);
+  context.stroke();
+
+  drawMosaicBand(x, y + halfHeight * 0.28, chamberWidth * 0.8, Math.max(5, height * 0.014), chamber.side === "west" ? 0 : 1);
+  context.fillStyle = "rgb(241 222 183 / 82%)";
+  context.font = `600 ${Math.max(7, height * 0.016)}px "Segoe UI", Arial, sans-serif`;
+  context.textAlign = "center";
+  context.fillText(chamber.side === "west" ? "I" : "II", x, y + halfHeight * 0.13);
+  context.restore();
+}
+
+function drawCollectionFlask(flask, width, height) {
+  const x = flask.x * width;
+  const y = flask.y * height;
+  const flaskWidth = width * 0.052;
+  const flaskHeight = height * 0.105;
+  const halfWidth = flaskWidth / 2;
+  const halfHeight = flaskHeight / 2;
+
+  context.save();
+  context.beginPath();
+  context.moveTo(x - halfWidth * 0.22, y - halfHeight);
+  context.lineTo(x + halfWidth * 0.22, y - halfHeight);
+  context.lineTo(x + halfWidth * 0.22, y - halfHeight * 0.3);
+  context.bezierCurveTo(x + halfWidth * 0.22, y - halfHeight * 0.08, x + halfWidth * 0.92, y, x + halfWidth * 0.92, y + halfHeight * 0.38);
+  context.quadraticCurveTo(x + halfWidth * 0.92, y + halfHeight, x, y + halfHeight);
+  context.quadraticCurveTo(x - halfWidth * 0.92, y + halfHeight, x - halfWidth * 0.92, y + halfHeight * 0.38);
+  context.bezierCurveTo(x - halfWidth * 0.92, y, x - halfWidth * 0.22, y - halfHeight * 0.08, x - halfWidth * 0.22, y - halfHeight * 0.3);
+  context.closePath();
+
+  context.fillStyle = "rgb(192 224 206 / 15%)";
+  context.fill();
+  context.save();
+  context.clip();
+  const fillHeight = flask.fill * flaskHeight * 0.68;
+  const liquid = context.createLinearGradient(0, y + halfHeight - fillHeight, 0, y + halfHeight);
+  liquid.addColorStop(0, "rgb(147 209 177 / 74%)");
+  liquid.addColorStop(1, "rgb(79 138 112 / 45%)");
+  context.fillStyle = liquid;
+  context.fillRect(x - halfWidth, y + halfHeight - fillHeight, flaskWidth, fillHeight + 2);
+  context.restore();
+
+  context.strokeStyle = "rgb(223 228 198 / 88%)";
+  context.lineWidth = 2;
+  context.stroke();
+  context.strokeStyle = "rgb(206 152 87 / 82%)";
+  context.lineWidth = 2;
+  context.strokeRect(x - halfWidth * 0.28, y - halfHeight - 2, halfWidth * 0.56, 4);
+
+  context.fillStyle = "#d9c69e";
+  context.font = `600 ${Math.max(7, height * 0.016)}px "Segoe UI", Arial, sans-serif`;
+  context.textAlign = "center";
+  context.fillText(flask.label, x, y + halfHeight + height * 0.026);
+  context.restore();
+}
+
+function drawHeatingVessel(width, height, elapsed, pulse) {
+  const vessel = apparatus.vessel;
+  const x = vessel.x * width;
+  const y = vessel.y * height + Math.sin(elapsed * 0.7) * height * 0.003;
+  const radiusX = vessel.radiusX * width;
+  const radiusY = vessel.radiusY * height;
+  const neckWidth = radiusX * 0.42;
+  const heat = apparatus.heat;
+
+  context.save();
+  const halo = context.createRadialGradient(x, y, radiusY * 0.2, x, y, radiusY * (1.7 + pulse * 0.2));
+  halo.addColorStop(0, `rgb(230 151 71 / ${0.08 + heat * 0.11 + pulse * 0.1})`);
+  halo.addColorStop(1, "rgb(230 151 71 / 0%)");
+  context.fillStyle = halo;
+  context.fillRect(x - radiusY * 2, y - radiusY * 2, radiusY * 4, radiusY * 4);
+
+  traceHeatingVessel(x, y, radiusX, radiusY, neckWidth);
+  context.fillStyle = "rgb(181 218 197 / 15%)";
+  context.fill();
+  context.save();
+  context.clip();
+  const liquidTop = y + radiusY * (0.25 - heat * 0.08);
+  const liquid = context.createLinearGradient(0, liquidTop, 0, y + radiusY);
+  liquid.addColorStop(0, `rgb(222 164 83 / ${0.32 + heat * 0.25})`);
+  liquid.addColorStop(1, "rgb(104 113 69 / 72%)");
+  context.fillStyle = liquid;
+  context.fillRect(x - radiusX - 2, liquidTop, radiusX * 2 + 4, radiusY);
+  context.beginPath();
+  context.ellipse(x, liquidTop, radiusX * 0.72, Math.max(3, radiusY * 0.08), 0, 0, Math.PI * 2);
+  context.fillStyle = "rgb(240 195 113 / 62%)";
+  context.fill();
+  for (let index = 0; index < 4; index += 1) {
+    const bubbleX = x + Math.sin(elapsed * 1.3 + index * 1.9) * radiusX * 0.48;
+    const bubbleY = y + radiusY * (0.5 + (index % 2) * 0.2) + Math.cos(elapsed + index) * 2;
+    context.beginPath();
+    context.arc(bubbleX, bubbleY, Math.max(1.5, radiusX * 0.035), 0, Math.PI * 2);
+    context.fillStyle = `rgb(255 224 160 / ${0.26 + heat * 0.5})`;
+    context.fill();
+  }
+  context.restore();
+
+  traceHeatingVessel(x, y, radiusX, radiusY, neckWidth);
+  context.strokeStyle = "rgb(229 228 192 / 92%)";
+  context.lineWidth = 2.5;
+  context.stroke();
+  context.strokeStyle = "rgb(216 151 83 / 88%)";
+  context.lineWidth = Math.max(2, height * 0.009);
+  context.beginPath();
+  context.moveTo(x - neckWidth * 0.65, y - radiusY * 1.15);
+  context.lineTo(x + neckWidth * 0.65, y - radiusY * 1.15);
+  context.moveTo(x - neckWidth / 2, y - radiusY * 0.57);
+  context.lineTo(x + neckWidth / 2, y - radiusY * 0.57);
+  context.stroke();
+
+  drawMosaicBand(x, y + radiusY * 0.52, radiusX * 1.66, Math.max(7, height * 0.018), 2);
+  drawHeatingBase(x, y + radiusY * 1.04, radiusX, height, elapsed, heat);
+  context.restore();
+}
+
+function traceHeatingVessel(x, y, radiusX, radiusY, neckWidth) {
+  context.beginPath();
+  context.moveTo(x - neckWidth / 2, y - radiusY * 1.16);
+  context.lineTo(x - neckWidth / 2, y - radiusY * 0.57);
+  context.bezierCurveTo(x - neckWidth / 2, y - radiusY * 0.34, x - radiusX, y - radiusY * 0.3, x - radiusX, y);
+  context.bezierCurveTo(x - radiusX, y + radiusY * 0.82, x - radiusX * 0.52, y + radiusY, x, y + radiusY);
+  context.bezierCurveTo(x + radiusX * 0.52, y + radiusY, x + radiusX, y + radiusY * 0.82, x + radiusX, y);
+  context.bezierCurveTo(x + radiusX, y - radiusY * 0.3, x + neckWidth / 2, y - radiusY * 0.34, x + neckWidth / 2, y - radiusY * 0.57);
+  context.lineTo(x + neckWidth / 2, y - radiusY * 1.16);
+  context.closePath();
+}
+
+function drawHeatingBase(centerX, top, radius, height, elapsed, heat) {
+  context.save();
+  context.fillStyle = "#493522";
+  context.fillRect(centerX - radius * 0.78, top, radius * 0.2, height * 0.048);
+  context.fillRect(centerX + radius * 0.58, top, radius * 0.2, height * 0.048);
+  context.fillStyle = "#a37749";
+  context.beginPath();
+  context.ellipse(centerX, top + height * 0.027, radius * 1.16, height * 0.018, 0, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "rgb(230 189 126 / 68%)";
   context.lineWidth = 1;
   context.stroke();
+
+  context.fillStyle = "rgb(227 129 59 / 78%)";
+  for (let index = 0; index < 3; index += 1) {
+    const flameX = centerX + (index - 1) * radius * 0.43;
+    const flicker = Math.sin(elapsed * 11 + index * 2) * height * 0.004;
+    context.beginPath();
+    context.moveTo(flameX - radius * 0.12, top + height * 0.055);
+    context.quadraticCurveTo(flameX - radius * 0.04, top + height * (0.025 + flicker), flameX, top + height * 0.035);
+    context.quadraticCurveTo(flameX + radius * 0.1, top + height * 0.05, flameX + radius * 0.12, top + height * 0.055);
+    context.closePath();
+    context.fillStyle = `rgba(236, ${121 + Math.round(heat * 48)}, 64, ${0.46 + heat * 0.4})`;
+    context.fill();
+  }
+  context.restore();
+}
+
+function drawMosaicBand(centerX, centerY, bandWidth, bandHeight, variation) {
+  const palette = ["#39776c", "#c89a5c", "#8b5350", "#d9bf85"];
+  const left = centerX - bandWidth / 2;
+  const tileCount = 8;
+  const tileWidth = bandWidth / tileCount;
+
+  context.fillStyle = "#35291f";
+  context.fillRect(left, centerY - bandHeight / 2, bandWidth, bandHeight);
+  for (let index = 0; index < tileCount; index += 1) {
+    context.fillStyle = palette[(index + variation) % palette.length];
+    context.fillRect(
+      left + index * tileWidth + 1,
+      centerY - bandHeight * 0.36,
+      tileWidth - 2,
+      bandHeight * 0.72,
+    );
+  }
+  context.strokeStyle = "rgb(240 205 143 / 66%)";
+  context.lineWidth = 1;
+  context.strokeRect(left, centerY - bandHeight / 2, bandWidth, bandHeight);
+}
+
+function drawHeatGauge(width, height) {
+  const x = width * 0.574;
+  const top = height * 0.548;
+  const gaugeHeight = height * 0.105;
+
+  context.save();
+  context.fillStyle = "rgb(36 29 22 / 78%)";
+  context.fillRect(x - 4, top - 4, 8, gaugeHeight + 8);
+  context.fillStyle = "#d9c498";
+  context.fillRect(x - 1, top, 2, gaugeHeight);
+  context.fillStyle = "#c8794c";
+  context.fillRect(x - 1, top + gaugeHeight * (1 - apparatus.heat), 2, gaugeHeight * apparatus.heat);
+  context.strokeStyle = "rgb(235 207 159 / 80%)";
+  context.strokeRect(x - 4, top - 4, 8, gaugeHeight + 8);
+  context.restore();
+}
+
+function drawValve(valve, width, height) {
+  const x = valve.x * width;
+  const y = valve.y * height;
+  const radius = Math.max(11, Math.min(width, height) * 0.032);
+  const hovered = apparatus.hoveredValveId === valve.id;
+
+  context.save();
+  if (hovered || valve.open) {
+    const glow = context.createRadialGradient(x, y, radius * 0.4, x, y, radius * 2.2);
+    glow.addColorStop(0, hovered ? "rgb(238 202 124 / 28%)" : "rgb(136 211 170 / 22%)");
+    glow.addColorStop(1, "rgb(238 202 124 / 0%)");
+    context.fillStyle = glow;
+    context.fillRect(x - radius * 2.2, y - radius * 2.2, radius * 4.4, radius * 4.4);
+  }
+
+  context.beginPath();
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fillStyle = "#33281e";
+  context.fill();
+  context.strokeStyle = hovered ? "#f0d091" : "#c68e54";
+  context.lineWidth = hovered ? 3 : 2;
+  context.stroke();
+
+  context.translate(x, y);
+  context.rotate(valve.angle);
+  context.strokeStyle = valve.open ? "#a5d6a9" : "#dcb77c";
+  context.lineWidth = Math.max(2, radius * 0.16);
+  context.lineCap = "round";
+  for (let spoke = 0; spoke < 4; spoke += 1) {
+    const angle = spoke * Math.PI / 2;
+    context.beginPath();
+    context.moveTo(Math.cos(angle) * radius * 0.2, Math.sin(angle) * radius * 0.2);
+    context.lineTo(Math.cos(angle) * radius * 0.74, Math.sin(angle) * radius * 0.74);
+    context.stroke();
+  }
+  context.beginPath();
+  context.moveTo(0, 0);
+  context.lineTo(0, -radius * 1.18);
+  context.strokeStyle = valve.open ? "#a5d6a9" : "#e4c48b";
+  context.lineWidth = Math.max(2, radius * 0.19);
+  context.stroke();
+  context.beginPath();
+  context.arc(0, -radius * 1.18, radius * 0.17, 0, Math.PI * 2);
+  context.fillStyle = valve.open ? "#8bd0a4" : "#ddae70";
+  context.fill();
+  context.beginPath();
+  context.arc(0, 0, radius * 0.23, 0, Math.PI * 2);
+  context.fillStyle = "#eed39e";
+  context.fill();
+  context.restore();
+
+  context.fillStyle = hovered ? "#fff0cb" : "#ead2a4";
+  context.font = `600 ${Math.max(7, height * 0.016)}px "Segoe UI", Arial, sans-serif`;
+  context.textAlign = "center";
+  context.fillText(valve.label, x, y - radius - 7);
+  if (hovered) {
+    context.fillStyle = valve.open ? "#8bd0a4" : "#e2b974";
+    context.beginPath();
+    context.arc(x + radius + 5, y, 3, 0, Math.PI * 2);
+    context.fill();
+  }
 }
 
 function drawParticles(centerX, centerY, scale, elapsed) {
