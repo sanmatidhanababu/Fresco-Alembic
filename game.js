@@ -86,6 +86,386 @@ function getActiveSentryRules() {
   return activeLevel.number === 2 ? LEVEL_TWO_STEALTH_RULES : SENTRY_RULES;
 }
 
+class AudioManager {
+  constructor() {
+    this.context = null;
+    this.masterGain = null;
+    this.flowGain = null;
+    this.heatGain = null;
+    this.noiseBuffer = null;
+    this.unlocked = false;
+    this.supported = true;
+    this.muted = false;
+    this.volume = 0.32;
+    this.volumeInput = null;
+    this.muteButton = null;
+    this.statusElement = null;
+    this.unlockPromise = null;
+    this.errorMessage = "";
+    this.lastEventAt = new Map();
+    this.lastSentryStates = new Map();
+    this.lastLoopLevels = new Map();
+    this.condensationElapsed = 0;
+    this.footstepElapsed = 0;
+    this.warningElapsed = 0;
+  }
+
+  bindControls(volumeInput, muteButton, statusElement) {
+    this.volumeInput = volumeInput;
+    this.muteButton = muteButton;
+    this.statusElement = statusElement;
+    this.supported = Boolean(window.AudioContext || window.webkitAudioContext);
+    this.volume = Number(volumeInput.value) / 100;
+
+    volumeInput.addEventListener("input", () => {
+      this.setVolume(Number(volumeInput.value) / 100);
+      this.unlock();
+    });
+    muteButton.addEventListener("click", () => this.toggleMute());
+    this.updateControls();
+  }
+
+  updateControls() {
+    if (!this.muteButton || !this.volumeInput || !this.statusElement) return;
+
+    this.volumeInput.value = String(Math.round(this.volume * 100));
+    this.muteButton.textContent = this.muted ? "Unmute audio" : "Mute audio";
+    this.muteButton.setAttribute("aria-pressed", String(this.muted));
+    if (!this.supported) {
+      this.statusElement.textContent = "Audio unavailable in this browser; sounds are disabled.";
+    } else if (this.errorMessage) {
+      this.statusElement.textContent = this.errorMessage;
+    } else if (!this.unlocked) {
+      this.statusElement.textContent = "Audio starts after interaction";
+    } else if (this.muted) {
+      this.statusElement.textContent = "Audio muted";
+    } else {
+      this.statusElement.textContent = `Audio on · ${Math.round(this.volume * 100)}%`;
+    }
+  }
+
+  setVolume(volume) {
+    this.volume = Math.max(0, Math.min(1, volume));
+    this.applyMasterVolume();
+    this.updateControls();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    this.applyMasterVolume();
+    this.updateControls();
+    if (!this.muted) this.unlock();
+  }
+
+  async unlock() {
+    if (!this.supported) {
+      this.updateControls();
+      return false;
+    }
+    if (this.unlockPromise) return this.unlockPromise;
+
+    this.unlockPromise = (async () => {
+      try {
+        if (!this.context) {
+          const ContextConstructor = window.AudioContext || window.webkitAudioContext;
+          if (!ContextConstructor) {
+            this.supported = false;
+            this.updateControls();
+            return false;
+          }
+          this.createAudioGraph(ContextConstructor);
+        }
+        if (this.context.state !== "running") await this.context.resume();
+        if (this.context.state !== "running") {
+          throw new Error("The audio context did not enter the running state.");
+        }
+        this.unlocked = true;
+        this.errorMessage = "";
+        this.applyMasterVolume();
+        this.updateControls();
+        return true;
+      } catch (error) {
+        this.errorMessage = "Audio could not start; check browser permissions and try again.";
+        console.error("Fresco Alembic audio could not start:", error);
+        this.updateControls();
+        return false;
+      } finally {
+        this.unlockPromise = null;
+      }
+    })();
+
+    return this.unlockPromise;
+  }
+
+  createAudioGraph(ContextConstructor) {
+    const context = new ContextConstructor();
+    this.context = context;
+    this.masterGain = context.createGain();
+    this.masterGain.gain.value = 0;
+
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -18;
+    limiter.knee.value = 18;
+    limiter.ratio.value = 10;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.25;
+    this.masterGain.connect(limiter);
+    limiter.connect(context.destination);
+
+    this.noiseBuffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const noiseSamples = this.noiseBuffer.getChannelData(0);
+    let seed = 0xFAE5C0;
+    for (let index = 0; index < noiseSamples.length; index += 1) {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      noiseSamples[index] = (seed / 0x100000000) * 2 - 1;
+    }
+
+    const noiseSource = context.createBufferSource();
+    noiseSource.buffer = this.noiseBuffer;
+    noiseSource.loop = true;
+
+    const roomFilter = context.createBiquadFilter();
+    roomFilter.type = "lowpass";
+    roomFilter.frequency.value = 420;
+    const roomGain = context.createGain();
+    roomGain.gain.value = 0.018;
+    noiseSource.connect(roomFilter);
+    roomFilter.connect(roomGain);
+    roomGain.connect(this.masterGain);
+
+    const flowFilter = context.createBiquadFilter();
+    flowFilter.type = "bandpass";
+    flowFilter.frequency.value = 850;
+    flowFilter.Q.value = 0.7;
+    this.flowGain = context.createGain();
+    this.flowGain.gain.value = 0;
+    noiseSource.connect(flowFilter);
+    flowFilter.connect(this.flowGain);
+    this.flowGain.connect(this.masterGain);
+    noiseSource.start();
+
+    const roomTone = context.createOscillator();
+    roomTone.type = "sine";
+    roomTone.frequency.value = 110;
+    const roomToneGain = context.createGain();
+    roomToneGain.gain.value = 0.018;
+    roomTone.connect(roomToneGain);
+    roomToneGain.connect(this.masterGain);
+    roomTone.start();
+
+    this.heatOscillator = context.createOscillator();
+    this.heatOscillator.type = "triangle";
+    this.heatOscillator.frequency.value = 64;
+    this.heatGain = context.createGain();
+    this.heatGain.gain.value = 0;
+    this.heatOscillator.connect(this.heatGain);
+    this.heatGain.connect(this.masterGain);
+    this.heatOscillator.start();
+  }
+
+  applyMasterVolume() {
+    if (!this.context || !this.masterGain) return;
+    const target = this.muted ? 0 : this.volume;
+    this.masterGain.gain.setTargetAtTime(target, this.context.currentTime, 0.025);
+  }
+
+  canPlay() {
+    return this.unlocked && !this.muted && this.context
+      && this.context.state === "running" && this.masterGain;
+  }
+
+  allowEvent(name, cooldownSeconds) {
+    if (!this.canPlay()) return false;
+    const now = this.context.currentTime;
+    const previous = this.lastEventAt.get(name);
+    if (previous !== undefined && now - previous < cooldownSeconds) return false;
+    this.lastEventAt.set(name, now);
+    return true;
+  }
+
+  playTone(frequency, duration, level, type = "sine", endFrequency = frequency, delay = 0) {
+    if (!this.canPlay()) return;
+
+    const now = this.context.currentTime + delay;
+    const oscillator = this.context.createOscillator();
+    const envelope = this.context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    if (endFrequency !== frequency) {
+      oscillator.frequency.exponentialRampToValueAtTime(endFrequency, now + duration);
+    }
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(level, now + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(envelope);
+    envelope.connect(this.masterGain);
+    oscillator.onended = () => {
+      oscillator.disconnect();
+      envelope.disconnect();
+    };
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.02);
+  }
+
+  playNoiseBurst(duration, frequency, level) {
+    if (!this.canPlay()) return;
+
+    const now = this.context.currentTime;
+    const source = this.context.createBufferSource();
+    const filter = this.context.createBiquadFilter();
+    const envelope = this.context.createGain();
+    source.buffer = this.noiseBuffer;
+    filter.type = "lowpass";
+    filter.frequency.value = frequency;
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(level, now + 0.008);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    source.connect(filter);
+    filter.connect(envelope);
+    envelope.connect(this.masterGain);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      envelope.disconnect();
+    };
+    source.start(now);
+    source.stop(now + duration + 0.02);
+  }
+
+  playValve(isOpen) {
+    if (!this.allowEvent("valve", 0.045)) return;
+    this.playTone(isOpen ? 310 : 235, 0.1, 0.12, "triangle", isOpen ? 470 : 175);
+    this.playNoiseBurst(0.075, isOpen ? 1500 : 900, 0.055);
+  }
+
+  playCondensation() {
+    if (!this.allowEvent("condensation", 0.55)) return;
+    this.playTone(1040, 0.14, 0.055, "sine", 680);
+  }
+
+  playOverheat(critical) {
+    if (!this.allowEvent("overheat", 0.35)) return;
+    const frequency = critical ? 880 : 700;
+    this.playTone(frequency, 0.13, 0.095, "sine", frequency * 0.84);
+    this.playTone(frequency, 0.13, 0.095, "sine", frequency * 0.84, 0.18);
+  }
+
+  playFootstep() {
+    if (!this.allowEvent("footstep", 0.22)) return;
+    this.playTone(92, 0.11, 0.07, "sine", 58);
+    this.playNoiseBurst(0.08, 180, 0.045);
+  }
+
+  playSentryAlert() {
+    if (!this.allowEvent("sentry-alert", 0.8)) return;
+    this.playTone(680, 0.2, 0.11, "triangle", 390);
+    this.playTone(520, 0.18, 0.075, "sine", 340, 0.12);
+  }
+
+  playPurification() {
+    if (!this.allowEvent("purification", 0.25)) return;
+    this.playTone(660, 0.2, 0.085, "sine");
+    this.playTone(880, 0.22, 0.075, "sine", 880, 0.12);
+  }
+
+  playVictory() {
+    if (!this.canPlay()) return;
+    [440, 554.37, 659.25].forEach((frequency, index) => {
+      this.playTone(frequency, 0.48, 0.09, "sine", frequency, index * 0.12);
+    });
+  }
+
+  playFailure() {
+    if (!this.canPlay()) return;
+    [420, 290, 190].forEach((frequency, index) => {
+      this.playTone(frequency, 0.3, 0.09, "triangle", frequency * 0.82, index * 0.14);
+    });
+  }
+
+  setLoopLevel(name, node, value) {
+    if (!node) return;
+    const previous = this.lastLoopLevels.get(name);
+    if (previous !== undefined && Math.abs(previous - value) < 0.002) return;
+    this.lastLoopLevels.set(name, value);
+    node.gain.setTargetAtTime(value, this.context.currentTime, 0.16);
+  }
+
+  update(deltaTime) {
+    if (!this.canPlay()) return;
+
+    const active = gameSession.started && gameSession.status === "playing"
+      && !gameSession.paused && !tutorialState.open;
+    const routes = activeLevel.number === 2 ? apparatus.routes : null;
+    const steamFlow = !active ? 0 : routes
+      ? routes.reduce((total, route) => total + route.steamFlow, 0)
+      : apparatus.steamFlow;
+    const heat = !active ? 0 : routes
+      ? routes.reduce((total, route) => total + route.heat, 0) / routes.length
+      : apparatus.heat;
+    const heating = active && (routes
+      ? routes.some((route) => route.feedValve.open)
+      : apparatus.valves.some((valve) => valve.id === "steam" && valve.open));
+
+    this.setLoopLevel("flow", this.flowGain, Math.min(0.035, steamFlow * 1.15));
+    this.setLoopLevel(
+      "heat",
+      this.heatGain,
+      heat > 0.08 ? Math.min(0.018, heat * (heating ? 0.018 : 0.01)) : 0,
+    );
+    if (this.heatOscillator) {
+      const frequency = heating ? 54 + heat * 62 : 82 - heat * 24;
+      this.heatOscillator.frequency.setTargetAtTime(frequency, this.context.currentTime, 0.2);
+    }
+
+    if (active && steamFlow > 0.002) {
+      this.condensationElapsed += deltaTime;
+      if (this.condensationElapsed >= 0.85) {
+        this.condensationElapsed = 0;
+        this.playCondensation();
+      }
+    } else {
+      this.condensationElapsed = 0;
+    }
+
+    const warningFlasks = active ? apparatus.flasks.filter((flask) => flask.warning) : [];
+    if (warningFlasks.length > 0) {
+      this.warningElapsed += deltaTime;
+      const critical = warningFlasks.some(
+        (flask) => flask.temperature >= getActiveGameRules().criticalFlaskTemperature,
+      );
+      if (this.warningElapsed >= (critical ? 0.7 : 1.15)) {
+        this.warningElapsed = 0;
+        this.playOverheat(critical);
+      }
+    } else {
+      this.warningElapsed = 0;
+    }
+
+    const patrolling = active && sentries.some((sentry) => sentry.state === "patrol");
+    if (patrolling) {
+      this.footstepElapsed += deltaTime;
+      if (this.footstepElapsed >= 0.52) {
+        this.footstepElapsed = 0;
+        this.playFootstep();
+      }
+    } else {
+      this.footstepElapsed = 0;
+    }
+
+    let newAlert = false;
+    for (const sentry of sentries) {
+      const previousState = this.lastSentryStates.get(sentry.id);
+      if (previousState && previousState !== "alerted" && sentry.state === "alerted") {
+        newAlert = true;
+      }
+      this.lastSentryStates.set(sentry.id, sentry.state);
+    }
+    if (newAlert) this.playSentryAlert();
+  }
+}
+
+const audioManager = new AudioManager();
+
 const PURIFICATION_RULES = {
   ...GAME_LEVEL.objective,
   invalidPurity: 35,
@@ -250,6 +630,9 @@ let resultsProgressionElement;
 let retryButton;
 let restartButton;
 let continueButton;
+let audioVolumeInput;
+let audioMuteButton;
+let audioStatusElement;
 let resizeObserver;
 
 function initializeGame() {
@@ -308,6 +691,9 @@ function initializeGame() {
   retryButton = document.getElementById("retry-button");
   restartButton = document.getElementById("restart-button");
   continueButton = document.getElementById("continue-button");
+  audioVolumeInput = document.getElementById("audio-volume");
+  audioMuteButton = document.getElementById("audio-mute-button");
+  audioStatusElement = document.getElementById("audio-status");
 
   if (!canvas || !statusElement || !plasterTimerElement || !gamePhaseElement
     || !elixirTemperatureElement || !purificationHudElement
@@ -322,10 +708,12 @@ function initializeGame() {
     || !levelOneTutorialContent || !levelTwoTutorialContent || !pausePanel
     || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
     || !resultsSummaryElement || !resultsPurityElement || !resultsElapsedElement
-    || !resultsProgressionElement || !retryButton || !restartButton || !continueButton) {
+    || !resultsProgressionElement || !retryButton || !restartButton || !continueButton
+    || !audioVolumeInput || !audioMuteButton || !audioStatusElement) {
     throw new Error("A required game, HUD, or status element is missing.");
   }
 
+  audioManager.bindControls(audioVolumeInput, audioMuteButton, audioStatusElement);
   context = canvas.getContext("2d");
   if (!context) {
     throw new Error("Your browser could not create a 2D canvas context.");
@@ -557,6 +945,7 @@ function updateTutorialContent() {
 
 function completeTutorial() {
   if (!tutorialState.open) return;
+  audioManager.unlock();
   tutorialState.completed = true;
   tutorialState.open = false;
   tutorialPanel.hidden = true;
@@ -578,6 +967,7 @@ function toggleValve(valve) {
     || gameSession.status === "lost" || gameSession.status === "won") return;
 
   valve.open = !valve.open;
+  audioManager.playValve(valve.open);
   emitNoise(
     valve.x * gameState.width,
     valve.y * gameState.height,
@@ -994,6 +1384,7 @@ function updateDualPurificationState() {
         ? route.purity >= route.objective.targetPurity ? "isolating" : "warming"
         : route.flask.amount > 0 ? "collecting" : "ready";
     if (!wasComplete && route.status === "complete") {
+      audioManager.playPurification();
       if (gameState.purificationBursts.length >= 4) gameState.purificationBursts.shift();
       gameState.purificationBursts.push({
         x: route.flask.x,
@@ -1062,6 +1453,7 @@ function addLiquid(container, incomingAmount, incomingPurity, targetPurity = PUR
 function triggerGameOver(reason) {
   if (gameSession.status === "lost" || gameSession.status === "won") return;
 
+  audioManager.playFailure();
   gameSession.status = "lost";
   gameSession.resultReason = reason;
   gameState.outcomeEffect = { type: "failure", startedAt: gameState.elapsed };
@@ -1079,6 +1471,8 @@ function triggerPurificationSuccess() {
   if (activeLevel.number === 2
     && !apparatus.routes.every((route) => route.status === "complete")) return;
 
+  audioManager.playPurification();
+  audioManager.playVictory();
   gameSession.status = "won";
   gameState.outcomeEffect = { type: "success", startedAt: gameState.elapsed };
   if (activeLevel.number === 1) {
@@ -1400,6 +1794,7 @@ function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
   gameState.sceneTransitionRemaining = Math.max(0, gameState.sceneTransitionRemaining - deltaTime);
+  audioManager.update(deltaTime);
   if (gameSession.status === "lost" || gameSession.status === "won"
     || gameSession.paused || tutorialState.open) return;
 

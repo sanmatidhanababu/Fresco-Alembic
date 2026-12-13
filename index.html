@@ -218,6 +218,12 @@
         <button id="pause-button" type="button" aria-pressed="false" disabled>Pause (P)</button>
         <button id="tutorial-button" type="button" disabled>Review tutorial</button>
         <span id="tutorial-status" role="status" aria-live="polite">Tutorial not complete</span>
+        <div class="audio-controls" role="group" aria-label="Audio settings">
+          <label for="audio-volume">Master volume</label>
+          <input id="audio-volume" type="range" min="0" max="100" value="32">
+          <button id="audio-mute-button" type="button" aria-pressed="false">Mute audio</button>
+          <span id="audio-status" class="audio-status" role="status" aria-live="polite">Audio starts after interaction</span>
+        </div>
       </nav>
 
       <footer class="game-footer">

@@ -112,6 +112,24 @@ h1 {
   text-align: center;
 }
 
+.audio-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.audio-controls input[type="range"] {
+  width: 7rem;
+  accent-color: #d9bc88;
+}
+
+.game-controls .audio-status {
+  min-width: 13rem;
+  font-size: 0.6rem;
+}
+
 .game-canvas {
   display: block;
   width: 100%;
