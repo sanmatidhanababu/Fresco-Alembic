@@ -56,7 +56,46 @@
           <p id="game-over-reason"></p>
           <p class="game-over-hint">Reload the page to try again.</p>
         </section>
+        <section id="tutorial-panel" class="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
+          <div class="tutorial-heading">
+            <p class="eyebrow">Field notes</p>
+            <h2 id="tutorial-title">A guide to the alembic</h2>
+            <p>Learn the controls and the safe route to a pure elixir before the plaster dries.</p>
+          </div>
+          <div class="tutorial-grid">
+            <article>
+              <h3>Operate the valves</h3>
+              <p>Hover over a wheel to identify it, then click to turn it. Focus the canvas and use the arrow keys to select a valve; press Enter or Space to toggle it.</p>
+              <p><kbd>P</kbd> or <kbd>Esc</kbd> pauses and resumes the experiment.</p>
+            </article>
+            <article>
+              <h3>Follow the liquid</h3>
+              <p>The Steam feed heats the vessel. Condensation collects in the chambers and drains only through an open outlet. Closed valves isolate their connected pipes.</p>
+            </article>
+            <article>
+              <h3>Manage temperature</h3>
+              <p>Collected liquid warms its flask. Transfer slows above 60°C, warnings begin at 70°C, and 90°C ends the run. Close the feed and let hot flasks cool.</p>
+            </article>
+            <article>
+              <h3>Isolate pure elixir</h3>
+              <p>Open Steam and West only; keep East closed. The East chamber receives rejected fractions. Collect at least 0.12 units in the West flask at 95% purity before the three-minute deadline.</p>
+            </article>
+          </div>
+          <button id="tutorial-complete" class="dialog-button" type="button">Begin experiment</button>
+        </section>
+        <section id="pause-panel" class="pause-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+          <p class="eyebrow">Experiment paused</p>
+          <h2 id="pause-title">The workshop rests</h2>
+          <p>The timer, heating, and liquid flow are paused.</p>
+          <button id="resume-button" class="dialog-button" type="button">Resume experiment</button>
+        </section>
       </section>
+
+      <nav class="game-controls" aria-label="Game controls">
+        <button id="pause-button" type="button" aria-pressed="false" disabled>Pause (P)</button>
+        <button id="tutorial-button" type="button" disabled>Review tutorial</button>
+        <span id="tutorial-status" role="status" aria-live="polite">Tutorial not complete</span>
+      </nav>
 
       <footer class="game-footer">
         <span>THE WORKSHOP</span>

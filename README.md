@@ -12,4 +12,6 @@ The first valve interaction starts a three-minute lime-plaster timer, with dryin
 
 To isolate pure elixir, open the steam feed and West outlet while keeping the East outlet closed. Heat raises condensation purity from 90% to 100%; fractions below the 95% target or produced with an incorrect valve configuration are routed to the East waste condenser. Only condensate at or above 95% purity enters the West flask, and collecting 0.12 units of it completes the experiment. The HUD displays current purity and collection progress; opening both outlets or selecting East does not satisfy the target.
 
+The opening tutorial explains valve use, liquid routing, temperature safety, and the purification goal. Hover and click a valve with the mouse, or focus the canvas and use the arrow keys followed by Enter or Space. Press P or Escape to pause or resume; the timer and simulation stop while paused. Use Review tutorial to reopen the guide. The control bar tracks tutorial completion for the current page session.
+
 The current version is an environment and simulation foundation with a first purification objective; other advanced gameplay is not implemented yet.

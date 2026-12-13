@@ -66,6 +66,52 @@ h1 {
   place-items: center;
 }
 
+.game-controls {
+  display: flex;
+  width: min(100%, 1040px);
+  min-height: 2.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem 0.9rem;
+  color: #a9a58f;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.65rem;
+}
+
+.game-controls button,
+.dialog-button {
+  padding: 0.45rem 0.75rem;
+  border: 1px solid rgb(217 188 136 / 42%);
+  border-radius: 2px;
+  background: #20271f;
+  color: #ead9b4;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-controls button:hover:not(:disabled),
+.dialog-button:hover {
+  border-color: #e0c58f;
+  background: #2a3429;
+}
+
+.game-controls button:focus-visible,
+.dialog-button:focus-visible {
+  outline: 2px solid #e0c58f;
+  outline-offset: 2px;
+}
+
+.game-controls button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.game-controls span {
+  min-width: 7.5rem;
+  text-align: center;
+}
+
 .game-canvas {
   display: block;
   width: 100%;
@@ -244,6 +290,112 @@ h1 {
   display: none;
 }
 
+.tutorial-panel,
+.pause-panel {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  width: min(92%, 48rem);
+  max-height: 92%;
+  overflow: auto;
+  padding: clamp(1rem, 3vw, 1.8rem);
+  border: 1px solid rgb(220 184 128 / 62%);
+  background: rgb(20 22 19 / 97%);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 55%);
+  transform: translate(-50%, -50%);
+}
+
+.tutorial-panel[hidden],
+.pause-panel[hidden] {
+  display: none;
+}
+
+.tutorial-heading {
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.tutorial-heading .eyebrow {
+  color: #d3a878;
+}
+
+.tutorial-heading h2,
+.pause-panel h2 {
+  margin: 0 0 0.5rem;
+  color: #f0d7b4;
+  font-size: clamp(1.35rem, 4vw, 1.8rem);
+  font-weight: 400;
+}
+
+.tutorial-heading > p:last-child,
+.pause-panel > p:not(.eyebrow) {
+  margin: 0;
+  color: #c9c4aa;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.tutorial-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.tutorial-grid article {
+  padding: 0.7rem;
+  border: 1px solid rgb(217 188 136 / 20%);
+  background: rgb(43 49 39 / 62%);
+}
+
+.tutorial-grid h3 {
+  margin: 0 0 0.35rem;
+  color: #e6ca94;
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.tutorial-grid p {
+  margin: 0;
+  color: #d0c8b3;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.tutorial-grid p + p {
+  margin-top: 0.4rem;
+}
+
+.tutorial-grid kbd {
+  padding: 0.05rem 0.25rem;
+  border: 1px solid rgb(217 188 136 / 38%);
+  border-radius: 2px;
+  color: #f0dfb8;
+  font: inherit;
+}
+
+.tutorial-panel > .dialog-button {
+  display: block;
+  margin: 0 auto;
+}
+
+.pause-panel {
+  width: min(88%, 26rem);
+  text-align: center;
+}
+
+.pause-panel .eyebrow {
+  margin-bottom: 0.5rem;
+  color: #d3a878;
+}
+
+.pause-panel > p:not(.eyebrow) {
+  margin-bottom: 1rem;
+}
+
 .game-over .eyebrow {
   margin-bottom: 0.6rem;
   color: #d3a878;
@@ -293,6 +445,12 @@ h1 {
   width: 2rem;
   height: 1px;
   background: #666b56;
+}
+
+@media (max-width: 620px) {
+  .tutorial-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 noscript {
