@@ -15,26 +15,28 @@ const gameState = {
 const apparatus = {
   vessel: { id: "heating-vessel", x: 0.5, y: 0.61, radiusX: 0.066, radiusY: 0.098 },
   chambers: [
-    { id: "west-condenser", label: "WEST CONDENSER", x: 0.36, y: 0.5, width: 0.09, height: 0.18, side: "west" },
-    { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east" },
+    { id: "west-condenser", label: "WEST CONDENSER", x: 0.36, y: 0.5, width: 0.09, height: 0.18, side: "west", condensate: 0, capacity: 0.44 },
+    { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east", condensate: 0, capacity: 0.44 },
   ],
   flasks: [
-    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", fill: 0.08 },
-    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", fill: 0.08 },
+    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", amount: 0.025, capacity: 0.62 },
+    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", amount: 0.025, capacity: 0.62 },
   ],
   pipes: [
-    { id: "steam-riser", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]] },
-    { id: "west-header", valveId: "steam", points: [[0.5, 0.355], [0.36, 0.355], [0.36, 0.41]] },
-    { id: "east-header", valveId: "steam", points: [[0.5, 0.355], [0.64, 0.355], [0.64, 0.41]] },
-    { id: "west-drain", valveId: "west-outlet", points: [[0.36, 0.59], [0.36, 0.65], [0.36, 0.69]] },
-    { id: "east-drain", valveId: "east-outlet", points: [[0.64, 0.59], [0.64, 0.65], [0.64, 0.69]] },
+    { id: "steam-riser", kind: "feed", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]], speed: 0.32, phase: 0, flowing: false },
+    { id: "west-header", kind: "feed", valveId: "steam", points: [[0.5, 0.355], [0.36, 0.355], [0.36, 0.41]], speed: 0.24, phase: 0.32, flowing: false },
+    { id: "east-header", kind: "feed", valveId: "steam", points: [[0.5, 0.355], [0.64, 0.355], [0.64, 0.41]], speed: 0.24, phase: 0.66, flowing: false },
+    { id: "west-drain", kind: "drain", side: "west", valveId: "west-outlet", points: [[0.36, 0.59], [0.36, 0.65], [0.36, 0.69]], speed: 0.3, phase: 0.12, flowing: false },
+    { id: "east-drain", kind: "drain", side: "east", valveId: "east-outlet", points: [[0.64, 0.59], [0.64, 0.65], [0.64, 0.69]], speed: 0.3, phase: 0.52, flowing: false },
   ],
   valves: [
     { id: "steam", label: "STEAM FEED", x: 0.5, y: 0.355, open: false, angle: 0 },
     { id: "west-outlet", label: "WEST OUTLET", x: 0.36, y: 0.65, open: false, angle: 0 },
     { id: "east-outlet", label: "EAST OUTLET", x: 0.64, y: 0.65, open: false, angle: 0 },
   ],
+  vesselLiquid: 0.82,
   heat: 0.12,
+  steamFlow: 0,
   hoveredValveId: null,
 };
 
@@ -168,9 +170,15 @@ function getApparatusStatus() {
   if (!feed.open && !west.open && !east.open) return "Apparatus idle · click a valve to begin";
   if (!feed.open) {
     const openOutlets = [west, east].filter((valve) => valve.open);
+    const storedCondensate = apparatus.chambers.some((chamber) => (
+      chamber.condensate > 0.001
+      && openOutlets.some((valve) => valve.id === `${chamber.side}-outlet`)
+    ));
+    if (storedCondensate) return "Steam off · draining stored condensate";
     const outletNames = openOutlets.map((valve) => valve.id === "west-outlet" ? "West" : "East");
     return `${outletNames.join(" and ")} outlet${openOutlets.length > 1 ? "s" : ""} open · waiting for steam feed`;
   }
+  if (apparatus.vesselLiquid <= 0.001) return "Reservoir empty · close steam feed to cool vessel";
   if (west.open && east.open) return "Steam flowing · both collection flasks filling";
   if (west.open) return "Steam flowing · west collection flask filling";
   if (east.open) return "Steam flowing · east collection flask filling";
@@ -192,10 +200,48 @@ function updateApparatus(deltaTime) {
     valve.angle += (targetAngle - valve.angle) * Math.min(1, deltaTime * 9);
   }
 
-  for (const flask of apparatus.flasks) {
-    const outlet = apparatus.valves.find((valve) => valve.id === `${flask.side}-outlet`);
-    if (feed.open && outlet.open) {
-      flask.fill = Math.min(0.82, flask.fill + deltaTime * (0.018 + apparatus.heat * 0.035));
+  const canReceiveSteam = apparatus.chambers.some((chamber) => {
+    const outlet = apparatus.valves.find((valve) => valve.id === `${chamber.side}-outlet`);
+    const flask = apparatus.flasks.find((candidate) => candidate.side === chamber.side);
+    return chamber.condensate < chamber.capacity || (outlet.open && flask.amount < flask.capacity);
+  });
+  const steamRate = feed.open && canReceiveSteam && apparatus.vesselLiquid > 0
+    ? Math.max(0, apparatus.heat - 0.18) * 0.08
+    : 0;
+  const steamProduced = Math.min(apparatus.vesselLiquid, steamRate * deltaTime);
+  apparatus.vesselLiquid = Math.max(0, apparatus.vesselLiquid - steamProduced);
+  apparatus.steamFlow = deltaTime > 0 ? steamProduced / deltaTime : 0;
+
+  for (const chamber of apparatus.chambers) {
+    chamber.condensate = Math.min(
+      chamber.capacity,
+      chamber.condensate + steamProduced * 0.5 * 0.86,
+    );
+
+    const outlet = apparatus.valves.find((valve) => valve.id === `${chamber.side}-outlet`);
+    const flask = apparatus.flasks.find((candidate) => candidate.side === chamber.side);
+    if (outlet.open && flask.amount < flask.capacity) {
+      const transferred = Math.min(
+        chamber.condensate,
+        deltaTime * (0.09 + apparatus.heat * 0.035),
+        flask.capacity - flask.amount,
+      );
+      chamber.condensate -= transferred;
+      flask.amount += transferred;
+    }
+  }
+
+  for (const pipe of apparatus.pipes) {
+    const valve = apparatus.valves.find((candidate) => candidate.id === pipe.valveId);
+    if (pipe.kind === "feed") {
+      pipe.flowing = valve.open && apparatus.steamFlow > 0;
+    } else {
+      const chamber = apparatus.chambers.find((candidate) => candidate.side === pipe.side);
+      const flask = apparatus.flasks.find((candidate) => candidate.side === pipe.side);
+      pipe.flowing = valve.open && chamber.condensate > 0 && flask.amount < flask.capacity;
+    }
+    if (pipe.flowing) {
+      pipe.phase = (pipe.phase + deltaTime * pipe.speed) % 1;
     }
   }
 }
@@ -687,10 +733,7 @@ function drawAmbientLight(centerX, centerY, pointer, scale) {
 
 function drawApparatus(width, height, elapsed, pulse) {
   for (const pipe of apparatus.pipes) {
-    const valve = apparatus.valves.find((candidate) => candidate.id === pipe.valveId);
-    const feed = apparatus.valves.find((candidate) => candidate.id === "steam");
-    const flowing = valve.open && (pipe.id.indexOf("drain") === -1 || feed.open);
-    drawCopperPipe(pipe.points, width, height, flowing, elapsed);
+    drawCopperPipe(pipe, width, height, elapsed);
   }
 
   for (const chamber of apparatus.chambers) {
@@ -707,8 +750,8 @@ function drawApparatus(width, height, elapsed, pulse) {
   }
 }
 
-function drawCopperPipe(points, width, height, flowing, elapsed) {
-  const route = points.map(([x, y]) => [x * width, y * height]);
+function drawCopperPipe(pipe, width, height, elapsed) {
+  const route = pipe.points.map(([x, y]) => [x * width, y * height]);
   const pipeWidth = Math.max(4, Math.min(width, height) * 0.012);
 
   function traceRoute() {
@@ -741,15 +784,54 @@ function drawCopperPipe(points, width, height, flowing, elapsed) {
   context.lineWidth = Math.max(1, pipeWidth * 0.2);
   context.stroke();
 
-  if (flowing) {
+  if (pipe.flowing) {
     traceRoute();
     context.setLineDash([6, 8]);
     context.lineDashOffset = -elapsed * 28;
     context.strokeStyle = "rgb(150 218 185 / 92%)";
     context.lineWidth = Math.max(2, pipeWidth * 0.42);
     context.stroke();
+    drawPipeParticles(route, pipe.phase, pipe.kind, width, height);
   }
   context.restore();
+}
+
+function drawPipeParticles(route, phase, kind, width, height) {
+  const segmentLengths = [];
+  let totalLength = 0;
+  for (let index = 1; index < route.length; index += 1) {
+    const length = Math.hypot(
+      route[index][0] - route[index - 1][0],
+      route[index][1] - route[index - 1][1],
+    );
+    segmentLengths.push(length);
+    totalLength += length;
+  }
+
+  for (let particle = 0; particle < 3; particle += 1) {
+    let remaining = ((phase + particle / 3) % 1) * totalLength;
+    let segment = 0;
+    while (segment < segmentLengths.length - 1 && remaining > segmentLengths[segment]) {
+      remaining -= segmentLengths[segment];
+      segment += 1;
+    }
+
+    const start = route[segment];
+    const end = route[segment + 1];
+    const progress = segmentLengths[segment] === 0 ? 0 : remaining / segmentLengths[segment];
+    const x = start[0] + (end[0] - start[0]) * progress;
+    const y = start[1] + (end[1] - start[1]) * progress;
+    const radius = Math.max(2, Math.min(width, height) * 0.006);
+
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = kind === "feed" ? "#b9f1d8" : "#f1d290";
+    context.fill();
+    context.beginPath();
+    context.arc(x - radius * 0.25, y - radius * 0.25, radius * 0.34, 0, Math.PI * 2);
+    context.fillStyle = "#fff6dc";
+    context.fill();
+  }
 }
 
 function drawCondenser(chamber, width, height, elapsed) {
@@ -759,8 +841,8 @@ function drawCondenser(chamber, width, height, elapsed) {
   const chamberHeight = chamber.height * height;
   const halfWidth = chamberWidth / 2;
   const halfHeight = chamberHeight / 2;
-  const steam = apparatus.valves.find((valve) => valve.id === "steam").open;
-  const liquidDepth = chamberHeight * (steam ? 0.19 + apparatus.heat * 0.11 : 0.06);
+  const condensateLevel = chamber.condensate / chamber.capacity;
+  const liquidDepth = chamberHeight * 0.68 * condensateLevel;
 
   context.save();
   context.fillStyle = "rgb(15 17 15 / 36%)";
@@ -790,7 +872,7 @@ function drawCondenser(chamber, width, height, elapsed) {
     const bubbleY = y + halfHeight * (0.25 - index * 0.3);
     context.beginPath();
     context.arc(x + drift, bubbleY, Math.max(1.3, chamberWidth * 0.018), 0, Math.PI * 2);
-    context.fillStyle = `rgb(215 236 213 / ${steam ? 0.5 : 0.18})`;
+    context.fillStyle = `rgb(215 236 213 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`;
     context.fill();
   }
   context.restore();
@@ -844,7 +926,7 @@ function drawCollectionFlask(flask, width, height) {
   context.fill();
   context.save();
   context.clip();
-  const fillHeight = flask.fill * flaskHeight * 0.68;
+  const fillHeight = (flask.amount / flask.capacity) * flaskHeight * 0.68;
   const liquid = context.createLinearGradient(0, y + halfHeight - fillHeight, 0, y + halfHeight);
   liquid.addColorStop(0, "rgb(147 209 177 / 74%)");
   liquid.addColorStop(1, "rgb(79 138 112 / 45%)");
@@ -887,7 +969,7 @@ function drawHeatingVessel(width, height, elapsed, pulse) {
   context.fill();
   context.save();
   context.clip();
-  const liquidTop = y + radiusY * (0.25 - heat * 0.08);
+  const liquidTop = y + radiusY * (0.95 - apparatus.vesselLiquid * 0.68);
   const liquid = context.createLinearGradient(0, liquidTop, 0, y + radiusY);
   liquid.addColorStop(0, `rgb(222 164 83 / ${0.32 + heat * 0.25})`);
   liquid.addColorStop(1, "rgb(104 113 69 / 72%)");
