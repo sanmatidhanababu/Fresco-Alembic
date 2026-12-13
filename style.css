@@ -378,13 +378,15 @@ h1 {
   transform: translateX(-50%);
 }
 
-.game-over {
+.results-panel {
   display: block;
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   top: 50%;
   left: 50%;
-  width: min(84%, 27rem);
+  width: min(88%, 31rem);
+  max-height: 92%;
+  overflow: auto;
   padding: clamp(1.25rem, 4vw, 2rem);
   border: 1px solid rgb(220 184 128 / 55%);
   background: rgb(20 22 19 / 94%);
@@ -393,8 +395,75 @@ h1 {
   transform: translate(-50%, -50%);
 }
 
-.game-over[hidden] {
+.results-panel[hidden] {
   display: none;
+}
+
+.results-panel[data-state="victory"] {
+  border-color: rgb(165 214 169 / 65%);
+}
+
+.results-panel[data-state="failure"] {
+  border-color: rgb(241 129 105 / 65%);
+}
+
+.results-panel .eyebrow {
+  margin-bottom: 0.6rem;
+  color: #d3a878;
+}
+
+.results-panel h2 {
+  margin: 0 0 0.8rem;
+  color: #f0d7b4;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 400;
+}
+
+.results-panel > p:not(.eyebrow) {
+  color: #d5c9b0;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.results-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+.results-metrics div {
+  padding: 0.65rem;
+  border: 1px solid rgb(217 188 136 / 20%);
+  background: rgb(43 49 39 / 62%);
+}
+
+.results-metrics dt {
+  color: #a9a58f;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.66rem;
+}
+
+.results-metrics dd {
+  margin: 0.25rem 0 0;
+  color: #e6ca94;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-panel .results-progression {
+  margin: 0.8rem 0 0;
+  color: #a5d6a9;
+  font-size: 0.75rem;
+}
+
+.results-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 1rem;
 }
 
 .tutorial-panel,
@@ -514,31 +583,6 @@ h1 {
 
 .pause-panel > p:not(.eyebrow) {
   margin-bottom: 1rem;
-}
-
-.game-over .eyebrow {
-  margin-bottom: 0.6rem;
-  color: #d3a878;
-}
-
-.game-over h2 {
-  margin: 0 0 0.8rem;
-  color: #f0d7b4;
-  font-size: clamp(1.5rem, 4vw, 2rem);
-  font-weight: 400;
-}
-
-.game-over p:not(.eyebrow) {
-  color: #d5c9b0;
-  font-family: "Segoe UI", Arial, sans-serif;
-  font-size: 0.84rem;
-  line-height: 1.55;
-}
-
-.game-over .game-over-hint {
-  margin-bottom: 0;
-  color: #a9a58f;
-  font-size: 0.7rem;
 }
 
 .game-status[data-state="error"] {

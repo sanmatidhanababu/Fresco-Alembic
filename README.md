@@ -12,4 +12,4 @@ The first valve interaction starts Level 1's five-minute lime-plaster timer, wit
 
 The opening tutorial guides the three challenge steps and explains valve use, purity, and temperature safety. The on-screen objective updates as you progress. Press P or Escape to pause or resume; the timer and simulation stop while paused. Use Review tutorial to reopen the guide.
 
-Level 1 is a complete playable challenge; additional levels and advanced gameplay are not implemented yet.
+Completing Level 1 shows purity and elapsed-time results, unlocks Level 2, and offers restart and continue actions. If the plaster dries or a flask overheats, the failure results offer a retry. Level 2 is not playable yet and remains incomplete; its unlock lasts for the current page session.

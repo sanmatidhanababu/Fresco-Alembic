@@ -67,11 +67,34 @@
         <p id="game-status" class="game-status" role="status" aria-live="polite">
           Preparing the studio...
         </p>
-        <section id="game-over" class="game-over" role="alert" aria-live="assertive" hidden>
-          <p class="eyebrow">Experiment ended</p>
-          <h2>Laboratory lost</h2>
-          <p id="game-over-reason"></p>
-          <p class="game-over-hint">Reload the page to try again.</p>
+        <section
+          id="results-panel"
+          class="results-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="results-title"
+          aria-describedby="results-summary"
+          hidden
+        >
+          <p id="results-eyebrow" class="eyebrow">Experiment complete</p>
+          <h2 id="results-title">Level 1 complete</h2>
+          <p id="results-summary">Pure elixir isolated.</p>
+          <dl class="results-metrics">
+            <div>
+              <dt>Purity</dt>
+              <dd id="results-purity">0%</dd>
+            </div>
+            <div>
+              <dt>Elapsed time</dt>
+              <dd id="results-elapsed">0:00</dd>
+            </div>
+          </dl>
+          <p id="results-progression" class="results-progression" role="status" aria-live="polite" hidden></p>
+          <div class="results-actions">
+            <button id="retry-button" class="dialog-button" type="button" hidden>Retry Level 1</button>
+            <button id="restart-button" class="dialog-button" type="button" hidden>Restart Level 1</button>
+            <button id="continue-button" class="dialog-button" type="button" hidden>Continue to Level 2</button>
+          </div>
         </section>
         <section id="tutorial-panel" class="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
           <div class="tutorial-heading">

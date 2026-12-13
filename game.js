@@ -72,8 +72,10 @@ const gameSession = {
   started: false,
   paused: false,
   plasterRemaining: GAME_RULES.plasterDryingSeconds,
+  elapsedSeconds: 0,
   lastHudSecond: null,
   hudRefreshElapsed: 0,
+  resultReason: "",
 };
 
 const tutorialState = {
@@ -86,6 +88,10 @@ const purificationState = {
   progress: 0,
   purity: 0,
   status: "ready",
+};
+
+const progressionState = {
+  level2Unlocked: false,
 };
 
 let canvas;
@@ -114,8 +120,16 @@ let tutorialCompleteButton;
 let tutorialStatusElement;
 let tutorialPanel;
 let pausePanel;
-let gameOverElement;
-let gameOverReasonElement;
+let resultsPanelElement;
+let resultsEyebrowElement;
+let resultsTitleElement;
+let resultsSummaryElement;
+let resultsPurityElement;
+let resultsElapsedElement;
+let resultsProgressionElement;
+let retryButton;
+let restartButton;
+let continueButton;
 let resizeObserver;
 
 function initializeGame() {
@@ -144,8 +158,16 @@ function initializeGame() {
   tutorialStatusElement = document.getElementById("tutorial-status");
   tutorialPanel = document.getElementById("tutorial-panel");
   pausePanel = document.getElementById("pause-panel");
-  gameOverElement = document.getElementById("game-over");
-  gameOverReasonElement = document.getElementById("game-over-reason");
+  resultsPanelElement = document.getElementById("results-panel");
+  resultsEyebrowElement = document.getElementById("results-eyebrow");
+  resultsTitleElement = document.getElementById("results-title");
+  resultsSummaryElement = document.getElementById("results-summary");
+  resultsPurityElement = document.getElementById("results-purity");
+  resultsElapsedElement = document.getElementById("results-elapsed");
+  resultsProgressionElement = document.getElementById("results-progression");
+  retryButton = document.getElementById("retry-button");
+  restartButton = document.getElementById("restart-button");
+  continueButton = document.getElementById("continue-button");
 
   if (!canvas || !statusElement || !plasterTimerElement || !gamePhaseElement
     || !elixirTemperatureElement || !purificationHudElement
@@ -155,7 +177,9 @@ function initializeGame() {
     || !elixirCondenserLevelElement || !steamValveStatusElement || !elixirValveStatusElement
     || !pauseButton || !resumeButton || !tutorialButton
     || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel || !pausePanel
-    || !gameOverElement || !gameOverReasonElement) {
+    || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
+    || !resultsSummaryElement || !resultsPurityElement || !resultsElapsedElement
+    || !resultsProgressionElement || !retryButton || !restartButton || !continueButton) {
     throw new Error("A required game, HUD, or status element is missing.");
   }
 
@@ -174,6 +198,9 @@ function initializeGame() {
   resumeButton.addEventListener("click", resumeGame);
   tutorialButton.addEventListener("click", openTutorial);
   tutorialCompleteButton.addEventListener("click", completeTutorial);
+  retryButton.addEventListener("click", restartLevelOne);
+  restartButton.addEventListener("click", restartLevelOne);
+  continueButton.addEventListener("click", continueToLevelTwo);
 
   if ("ResizeObserver" in window) {
     resizeObserver = new ResizeObserver(resizeCanvas);
@@ -289,7 +316,26 @@ function handleGlobalKeyboardInput(event) {
     return;
   }
 
-  if (event.repeat || gameSession.status === "lost" || gameSession.status === "won") return;
+  if (gameSession.status === "lost" || gameSession.status === "won") {
+    if (event.key === "Tab") {
+      const buttons = Array.from(resultsPanelElement.querySelectorAll("button:not([hidden]):not(:disabled)"));
+      if (buttons.length === 0) return;
+      const firstButton = buttons[0];
+      const lastButton = buttons[buttons.length - 1];
+      if (event.shiftKey && (document.activeElement === firstButton
+        || !resultsPanelElement.contains(document.activeElement))) {
+        event.preventDefault();
+        lastButton.focus();
+      } else if (!event.shiftKey && (document.activeElement === lastButton
+        || !resultsPanelElement.contains(document.activeElement))) {
+        event.preventDefault();
+        firstButton.focus();
+      }
+    }
+    return;
+  }
+
+  if (event.repeat) return;
 
   const target = event.target;
   const isPauseControl = target === pauseButton || target === resumeButton;
@@ -310,7 +356,7 @@ function updateControlUI() {
   pauseButton.textContent = gameSession.paused ? "Resume (P)" : "Pause (P)";
   pauseButton.setAttribute("aria-pressed", String(gameSession.paused));
   pauseButton.disabled = tutorialState.open || terminal;
-  tutorialButton.disabled = tutorialState.open;
+  tutorialButton.disabled = tutorialState.open || terminal;
   tutorialStatusElement.textContent = tutorialState.completed ? "Tutorial complete" : "Tutorial not complete";
   tutorialCompleteButton.textContent = tutorialState.completed ? "Continue experiment" : "Begin experiment";
 }
@@ -340,7 +386,7 @@ function resumeGame() {
 }
 
 function openTutorial() {
-  if (tutorialState.open) return;
+  if (tutorialState.open || gameSession.status === "lost" || gameSession.status === "won") return;
   tutorialState.wasPaused = gameSession.paused;
   tutorialState.open = true;
   gameSession.paused = true;
@@ -403,7 +449,7 @@ function getApparatusStatus() {
     return `Pure ${targetName} isolated · ${Math.round(purificationState.purity)}% purity`;
   }
   if (gameSession.status === "lost") {
-    return `Experiment lost · ${gameOverReasonElement.textContent}`;
+    return `Experiment lost · ${gameSession.resultReason}`;
   }
   if (tutorialState.open) return "Tutorial · review the controls before beginning";
   if (gameSession.paused) return "Experiment paused · press P or Escape to resume";
@@ -587,29 +633,126 @@ function addLiquid(container, incomingAmount, incomingPurity) {
 }
 
 function triggerGameOver(reason) {
-  if (gameSession.status === "lost") return;
+  if (gameSession.status === "lost" || gameSession.status === "won") return;
 
   gameSession.status = "lost";
-  gameOverReasonElement.textContent = reason;
-  gameOverElement.hidden = false;
+  gameSession.resultReason = reason;
   statusElement.textContent = `Experiment lost · ${reason}`;
   statusElement.dataset.state = "error";
   canvas.style.cursor = "default";
   for (const valve of apparatus.valves) valve.open = false;
   for (const pipe of apparatus.pipes) pipe.flowing = false;
   updateHud();
+  showResults();
 }
 
 function triggerPurificationSuccess() {
-  if (gameSession.status === "won") return;
+  if (gameSession.status === "won" || gameSession.status === "lost") return;
 
   gameSession.status = "won";
+  progressionState.level2Unlocked = true;
   for (const valve of apparatus.valves) valve.open = false;
   for (const pipe of apparatus.pipes) pipe.flowing = false;
-  statusElement.textContent = `Pure elixir isolated · ${PURIFICATION_RULES.targetSide} flask · ${Math.round(purificationState.purity)}% purity`;
+  statusElement.textContent = `Pure elixir isolated · ${Math.round(purificationState.purity)}% purity`;
   statusElement.dataset.state = "success";
   canvas.style.cursor = "default";
   updateHud();
+  showResults();
+}
+
+function showResults() {
+  const victory = gameSession.status === "won";
+  resultsPanelElement.dataset.state = victory ? "victory" : "failure";
+  resultsEyebrowElement.textContent = victory ? "Experiment complete" : "Experiment ended";
+  resultsTitleElement.textContent = victory ? "Level 1 complete" : "Experiment failed";
+  resultsSummaryElement.textContent = victory
+    ? "Pure elixir isolated. Your Level 1 challenge is complete."
+    : gameSession.resultReason;
+  resultsPurityElement.textContent = `${Math.round(purificationState.purity)}%`;
+  resultsElapsedElement.textContent = formatElapsedTime(gameSession.elapsedSeconds);
+  resultsProgressionElement.hidden = !progressionState.level2Unlocked;
+  resultsProgressionElement.textContent = progressionState.level2Unlocked
+    ? "Level 2 unlocked · Its challenge is coming soon."
+    : "";
+  retryButton.hidden = victory;
+  restartButton.hidden = !victory;
+  continueButton.hidden = !progressionState.level2Unlocked;
+  resultsPanelElement.hidden = false;
+
+  const firstButton = resultsPanelElement.querySelector("button:not([hidden]):not(:disabled)");
+  firstButton.focus();
+}
+
+function continueToLevelTwo() {
+  if (!progressionState.level2Unlocked) return;
+  resultsProgressionElement.textContent = "Level 2 is unlocked, but not playable yet; it remains incomplete.";
+}
+
+function formatElapsedTime(seconds) {
+  const totalSeconds = Math.floor(Math.max(0, seconds));
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = String(totalSeconds % 60).padStart(2, "0");
+  return `${minutes}:${remainingSeconds}`;
+}
+
+function restartLevelOne() {
+  gameSession.status = "ready";
+  gameSession.started = false;
+  gameSession.paused = false;
+  gameSession.plasterRemaining = GAME_RULES.plasterDryingSeconds;
+  gameSession.elapsedSeconds = 0;
+  gameSession.lastHudSecond = null;
+  gameSession.hudRefreshElapsed = 0;
+  gameSession.resultReason = "";
+
+  gameState.status = "ready";
+  gameState.elapsed = 0;
+  gameState.frame = 0;
+  gameState.pulse = 0;
+  gameState.pointer.x = null;
+  gameState.pointer.y = null;
+  gameState.lastFrameTime = null;
+
+  for (const chamber of apparatus.chambers) {
+    chamber.condensate = 0;
+    chamber.purity = 0;
+    chamber.liquidType = "empty";
+  }
+  for (const flask of apparatus.flasks) {
+    flask.amount = 0;
+    flask.temperature = GAME_RULES.ambientTemperature;
+    flask.warning = false;
+    flask.purity = 0;
+    flask.liquidType = "empty";
+  }
+  for (const valve of apparatus.valves) {
+    valve.open = false;
+    valve.angle = 0;
+  }
+  for (const pipe of apparatus.pipes) {
+    pipe.flowing = false;
+    pipe.phase = 0;
+  }
+  apparatus.vesselLiquid = GAME_LEVEL.initialState.vesselLiquid;
+  apparatus.heat = GAME_LEVEL.initialState.heat;
+  apparatus.steamFlow = 0;
+  apparatus.hoveredValveId = null;
+  purificationState.progress = 0;
+  purificationState.purity = 0;
+  purificationState.status = "ready";
+  tutorialState.open = false;
+  tutorialState.wasPaused = false;
+
+  resultsPanelElement.hidden = true;
+  pausePanel.hidden = true;
+  tutorialPanel.hidden = true;
+  canvas.style.cursor = "default";
+  statusElement.dataset.state = "ready";
+  statusElement.textContent = getApparatusStatus();
+  updateControlUI();
+  updateHud();
+  renderGame();
+  canvas.focus({ preventScroll: true });
 }
 
 function getPlasterDryingProgress() {
@@ -620,10 +763,11 @@ function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
   if (gameSession.status === "lost" || gameSession.status === "won"
-    || gameSession.paused || tutorialState.open) return;
+    || gameSession.paused || tutorialState.open || !gameSession.started) return;
 
+  gameSession.elapsedSeconds += deltaTime;
   updateApparatus(deltaTime);
-  if (!gameSession.started || gameSession.status === "won") return;
+  if (gameSession.status === "won") return;
 
   gameSession.plasterRemaining = Math.max(0, gameSession.plasterRemaining - deltaTime);
   const overheatedFlask = apparatus.flasks.find(
