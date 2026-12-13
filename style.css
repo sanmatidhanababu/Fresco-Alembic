@@ -280,6 +280,32 @@ h1 {
   color: #a5d6a9;
 }
 
+.hud-sentry-status {
+  margin: 0.35rem 0 0;
+  padding: 0.2rem 0.3rem;
+  border-left: 2px solid rgb(169 165 143 / 48%);
+  color: #c3b994;
+  font-size: 0.56rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hud-sentry-status[data-state="patrol"] {
+  border-color: #8fac8b;
+  color: #b6c7a6;
+}
+
+.hud-sentry-status[data-state="suspicious"] {
+  border-color: #e2b974;
+  color: #e2b974;
+}
+
+.hud-sentry-status[data-state="alerted"] {
+  border-color: #f18169;
+  color: #f1a08a;
+  font-weight: 700;
+}
+
 .hud-overheating-warning {
   margin: 0.4rem 0 0;
   color: #f2ad68;

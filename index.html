@@ -22,7 +22,7 @@
           class="game-canvas"
           role="application"
           tabindex="0"
-          aria-label="Fresco Alembic Level 1. Open Steam and Elixir to collect pure elixir; use the arrow keys and Enter to toggle valves."
+          aria-label="Fresco Alembic Level 1. Open Steam and Elixir to collect pure elixir; use the arrow keys and Enter to toggle valves. Valve noise attracts sentries patrolling the walkway."
         >
           Your browser does not support the HTML canvas element.
         </canvas>
@@ -52,6 +52,9 @@
             <span id="steam-valve-status" class="valve-indicator" data-state="closed">Steam feed · CLOSED</span>
             <span id="elixir-valve-status" class="valve-indicator" data-state="closed">Elixir outlet · CLOSED</span>
           </div>
+          <p id="sentry-awareness" class="hud-sentry-status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
+            Sentries · 2 idle
+          </p>
           <p id="overheating-warning" class="hud-overheating-warning" role="status" aria-live="polite" hidden></p>
           <div id="purification-hud" class="hud-purification" data-state="ready" aria-label="Elixir purification">
             <div class="hud-purification-heading">
@@ -107,6 +110,7 @@
               <h3>Operate the valves</h3>
               <p>Hover over a wheel to identify it, then click to turn it. Focus the canvas and use the arrow keys to select a valve; press Enter or Space to toggle it.</p>
               <p><kbd>P</kbd> or <kbd>Esc</kbd> pauses and resumes the experiment.</p>
+              <p>Valve changes clank, and running steam hisses. A nearby sentry may become suspicious, and repeated noise can alert it; sentries resume patrol once the workshop is quiet.</p>
             </article>
             <article>
               <h3>Follow the liquid</h3>

@@ -27,6 +27,17 @@ const GAME_LEVEL = {
 
 const GAME_RULES = GAME_LEVEL.rules;
 
+const SENTRY_RULES = {
+  alertThreshold: 0.95,
+  alertedSeconds: 4.5,
+  hearingRadius: 0.78,
+  noiseDuration: 0.7,
+  steamNoiseIntensity: 1,
+  steamNoiseInterval: 1.8,
+  suspiciousSeconds: 2.8,
+  valveNoiseIntensity: 0.82,
+};
+
 const PURIFICATION_RULES = {
   ...GAME_LEVEL.objective,
   invalidPurity: 35,
@@ -94,6 +105,49 @@ const progressionState = {
   level2Unlocked: false,
 };
 
+const sentries = [
+  {
+    id: "west",
+    x: 0.33,
+    y: 0.84,
+    patrolMin: 0.315,
+    patrolMax: 0.445,
+    startX: 0.33,
+    direction: 1,
+    startDirection: 1,
+    speed: 0.055,
+    hearingRadius: SENTRY_RULES.hearingRadius,
+    state: "idle",
+    stateTimer: 0.8,
+    initialIdleSeconds: 0.8,
+    lastHeardNoiseId: 0,
+    investigateX: null,
+  },
+  {
+    id: "east",
+    x: 0.67,
+    y: 0.84,
+    patrolMin: 0.555,
+    patrolMax: 0.685,
+    startX: 0.67,
+    direction: -1,
+    startDirection: -1,
+    speed: 0.055,
+    hearingRadius: SENTRY_RULES.hearingRadius,
+    state: "idle",
+    stateTimer: 1.25,
+    initialIdleSeconds: 1.25,
+    lastHeardNoiseId: 0,
+    investigateX: null,
+  },
+];
+
+const sentryNoiseState = {
+  nextId: 0,
+  activeNoise: null,
+  steamNoiseElapsed: 0,
+};
+
 let canvas;
 let context;
 let statusElement;
@@ -113,6 +167,7 @@ let elixirFlaskLevelReading;
 let elixirCondenserLevelElement;
 let steamValveStatusElement;
 let elixirValveStatusElement;
+let sentryAwarenessElement;
 let pauseButton;
 let resumeButton;
 let tutorialButton;
@@ -151,6 +206,7 @@ function initializeGame() {
   elixirCondenserLevelElement = document.getElementById("elixir-condenser-level");
   steamValveStatusElement = document.getElementById("steam-valve-status");
   elixirValveStatusElement = document.getElementById("elixir-valve-status");
+  sentryAwarenessElement = document.getElementById("sentry-awareness");
   pauseButton = document.getElementById("pause-button");
   resumeButton = document.getElementById("resume-button");
   tutorialButton = document.getElementById("tutorial-button");
@@ -175,6 +231,7 @@ function initializeGame() {
     || !purificationTargetElement || !levelIndicatorElement || !objectiveElement
     || !overheatingWarningElement || !elixirFlaskLevelElement || !elixirFlaskLevelReading
     || !elixirCondenserLevelElement || !steamValveStatusElement || !elixirValveStatusElement
+    || !sentryAwarenessElement
     || !pauseButton || !resumeButton || !tutorialButton
     || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel || !pausePanel
     || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
@@ -213,6 +270,7 @@ function initializeGame() {
   statusElement.textContent = getApparatusStatus();
   statusElement.dataset.state = "ready";
   updateHud();
+  updateSentryHud();
   tutorialCompleteButton.focus();
   requestAnimationFrame(gameLoop);
 }
@@ -420,6 +478,11 @@ function toggleValve(valve) {
     || gameSession.status === "lost" || gameSession.status === "won") return;
 
   valve.open = !valve.open;
+  emitNoise(
+    valve.x * gameState.width,
+    valve.y * gameState.height,
+    SENTRY_RULES.valveNoiseIntensity,
+  );
   if (!gameSession.started) {
     gameSession.started = true;
     gameSession.status = "playing";
@@ -428,6 +491,113 @@ function toggleValve(valve) {
   }
   statusElement.textContent = getApparatusStatus();
   updateHud();
+}
+
+function emitNoise(x, y, intensity) {
+  sentryNoiseState.nextId += 1;
+  sentryNoiseState.activeNoise = {
+    id: sentryNoiseState.nextId,
+    x,
+    y,
+    intensity,
+    duration: SENTRY_RULES.noiseDuration,
+    remaining: SENTRY_RULES.noiseDuration,
+  };
+}
+
+function setSentryState(sentry, state, duration = 0) {
+  sentry.state = state;
+  sentry.stateTimer = duration;
+}
+
+function updateSentries(deltaTime) {
+  if (apparatus.steamFlow > 0.002) {
+    sentryNoiseState.steamNoiseElapsed += deltaTime;
+    if (sentryNoiseState.steamNoiseElapsed >= SENTRY_RULES.steamNoiseInterval) {
+      sentryNoiseState.steamNoiseElapsed = 0;
+      const steamValve = apparatus.valves.find((valve) => valve.id === "steam");
+      emitNoise(
+        steamValve.x * gameState.width,
+        steamValve.y * gameState.height,
+        SENTRY_RULES.steamNoiseIntensity,
+      );
+    }
+  } else {
+    sentryNoiseState.steamNoiseElapsed = 0;
+  }
+
+  const noise = sentryNoiseState.activeNoise;
+  if (noise) {
+    for (const sentry of sentries) {
+      if (sentry.lastHeardNoiseId === noise.id) continue;
+      const dx = sentry.x * gameState.width - noise.x;
+      const dy = sentry.y * gameState.height - noise.y;
+      const radius = Math.min(gameState.width, gameState.height)
+        * sentry.hearingRadius * noise.intensity;
+      if (dx * dx + dy * dy > radius * radius) continue;
+
+      sentry.lastHeardNoiseId = noise.id;
+      sentry.investigateX = noise.x;
+      if (sentry.state === "alerted") {
+        sentry.stateTimer = SENTRY_RULES.alertedSeconds;
+      } else if (sentry.state === "suspicious" || noise.intensity >= SENTRY_RULES.alertThreshold) {
+        setSentryState(sentry, "alerted", SENTRY_RULES.alertedSeconds);
+      } else {
+        setSentryState(sentry, "suspicious", SENTRY_RULES.suspiciousSeconds);
+      }
+    }
+
+    noise.remaining = Math.max(0, noise.remaining - deltaTime);
+    if (noise.remaining === 0) sentryNoiseState.activeNoise = null;
+  }
+
+  for (const sentry of sentries) {
+    if (sentry.state !== "patrol") {
+      sentry.stateTimer = Math.max(0, sentry.stateTimer - deltaTime);
+      if (sentry.stateTimer === 0) {
+        setSentryState(sentry, "patrol");
+        sentry.investigateX = null;
+      }
+    }
+
+    if (sentry.state === "patrol") {
+      sentry.x += sentry.direction * sentry.speed * gameState.height / gameState.width * deltaTime;
+      if (sentry.x <= sentry.patrolMin) {
+        sentry.x = sentry.patrolMin;
+        sentry.direction = 1;
+      } else if (sentry.x >= sentry.patrolMax) {
+        sentry.x = sentry.patrolMax;
+        sentry.direction = -1;
+      }
+    }
+  }
+
+  updateSentryHud();
+}
+
+function updateSentryHud() {
+  if (!sentryAwarenessElement) return;
+
+  const counts = sentries.reduce((result, sentry) => {
+    result[sentry.state] += 1;
+    return result;
+  }, { idle: 0, patrol: 0, suspicious: 0, alerted: 0 });
+  const summary = ["alerted", "suspicious", "patrol", "idle"]
+    .filter((state) => counts[state] > 0)
+    .map((state) => `${counts[state]} ${state === "patrol" ? "patrolling" : state}`)
+    .join(" · ");
+  const state = counts.alerted > 0
+    ? "alerted"
+    : counts.suspicious > 0
+      ? "suspicious"
+      : counts.idle > 0
+        ? "idle"
+        : "patrol";
+  const label = `Sentries · ${summary}`;
+  if (sentryAwarenessElement.textContent !== label) {
+    sentryAwarenessElement.textContent = label;
+    sentryAwarenessElement.dataset.state = state;
+  }
 }
 
 function getValveAt(x, y) {
@@ -742,6 +912,7 @@ function restartLevelOne() {
   purificationState.status = "ready";
   tutorialState.open = false;
   tutorialState.wasPaused = false;
+  resetSentries();
 
   resultsPanelElement.hidden = true;
   pausePanel.hidden = true;
@@ -755,6 +926,20 @@ function restartLevelOne() {
   canvas.focus({ preventScroll: true });
 }
 
+function resetSentries() {
+  sentryNoiseState.activeNoise = null;
+  sentryNoiseState.steamNoiseElapsed = 0;
+  for (const sentry of sentries) {
+    sentry.x = sentry.startX;
+    sentry.direction = sentry.startDirection;
+    sentry.state = "idle";
+    sentry.stateTimer = sentry.initialIdleSeconds;
+    sentry.lastHeardNoiseId = 0;
+    sentry.investigateX = null;
+  }
+  updateSentryHud();
+}
+
 function getPlasterDryingProgress() {
   return 1 - gameSession.plasterRemaining / GAME_RULES.plasterDryingSeconds;
 }
@@ -763,8 +948,10 @@ function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
   if (gameSession.status === "lost" || gameSession.status === "won"
-    || gameSession.paused || tutorialState.open || !gameSession.started) return;
+    || gameSession.paused || tutorialState.open) return;
 
+  updateSentries(deltaTime);
+  if (!gameSession.started) return;
   gameSession.elapsedSeconds += deltaTime;
   updateApparatus(deltaTime);
   if (gameSession.status === "won") return;
@@ -909,6 +1096,8 @@ function renderGame() {
   drawSconces(width, height, elapsed);
   drawCentralWalkway(width, height);
   drawApparatus(width, height, elapsed, pulse);
+  drawSentries(width, height);
+  drawNoisePulse(width, height);
   drawParticles(centerX, centerY, scale, elapsed);
   drawForegroundDetails(width, height);
 }
@@ -1383,6 +1572,104 @@ function drawCentralWalkway(width, height) {
     context.arc(x, y + boardHeight * 0.45, 1.5, 0, Math.PI * 2);
     context.fill();
   }
+  context.restore();
+}
+
+function drawSentries(width, height) {
+  const scale = Math.max(0.65, Math.min(width / 720, height / 420, 1.25));
+
+  for (const sentry of sentries) {
+    const x = sentry.x * width;
+    const groundY = sentry.y * height;
+    const facing = sentry.investigateX === null
+      ? sentry.direction
+      : Math.sign(sentry.investigateX - x) || sentry.direction;
+    const awarenessColor = sentry.state === "alerted" ? "#ef806d" : "#e2b974";
+
+    context.save();
+    context.translate(x, groundY);
+    context.scale(facing, 1);
+
+    context.fillStyle = "rgb(12 12 10 / 48%)";
+    context.beginPath();
+    context.ellipse(0, 1 * scale, 9 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.strokeStyle = "#34261c";
+    context.lineWidth = 3 * scale;
+    context.lineCap = "round";
+    context.beginPath();
+    context.moveTo(-3 * scale, -8 * scale);
+    context.lineTo(-3.5 * scale, 0);
+    context.moveTo(3 * scale, -8 * scale);
+    context.lineTo(3.5 * scale, 0);
+    context.stroke();
+
+    context.fillStyle = "#7f4433";
+    context.fillRect(-6 * scale, -24 * scale, 12 * scale, 16 * scale);
+    context.fillStyle = "#d1a26a";
+    context.fillRect(-6 * scale, -14 * scale, 12 * scale, 2 * scale);
+    context.fillRect(-1 * scale, -23 * scale, 2 * scale, 7 * scale);
+
+    context.strokeStyle = "#87503a";
+    context.lineWidth = 3.5 * scale;
+    context.beginPath();
+    context.moveTo(-5 * scale, -21 * scale);
+    context.lineTo(-8 * scale, -12 * scale);
+    context.moveTo(5 * scale, -21 * scale);
+    context.lineTo(8 * scale, -12 * scale);
+    context.stroke();
+
+    context.fillStyle = "#c99b70";
+    context.beginPath();
+    context.arc(0, -29 * scale, 5.2 * scale, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#62513b";
+    context.beginPath();
+    context.arc(0, -30 * scale, 5.8 * scale, Math.PI, Math.PI * 2);
+    context.lineTo(5.8 * scale, -28 * scale);
+    context.lineTo(-5.8 * scale, -28 * scale);
+    context.closePath();
+    context.fill();
+
+    context.restore();
+
+    if (sentry.state === "suspicious" || sentry.state === "alerted") {
+      context.save();
+      context.fillStyle = sentry.state === "alerted"
+        ? "rgb(70 32 27 / 94%)"
+        : "rgb(65 53 31 / 94%)";
+      context.strokeStyle = awarenessColor;
+      context.lineWidth = 1.2 * scale;
+      context.beginPath();
+      context.arc(x, groundY - 43 * scale, 7 * scale, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = awarenessColor;
+      context.font = `bold ${11 * scale}px Georgia, serif`;
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(sentry.state === "alerted" ? "!" : "?", x, groundY - 43 * scale);
+      context.restore();
+    }
+  }
+}
+
+function drawNoisePulse(width, height) {
+  const noise = sentryNoiseState.activeNoise;
+  if (!noise) return;
+
+  const progress = 1 - noise.remaining / noise.duration;
+  const maxRadius = Math.min(width, height) * SENTRY_RULES.hearingRadius * noise.intensity;
+  const radius = Math.max(2, maxRadius * progress);
+  const alpha = (noise.remaining / noise.duration) * 0.42;
+  context.save();
+  context.strokeStyle = `rgb(232 190 117 / ${alpha})`;
+  context.lineWidth = Math.max(1, Math.min(width / 720, height / 420) * 1.4);
+  context.setLineDash([5, 5]);
+  context.beginPath();
+  context.arc(noise.x, noise.y, radius, 0, Math.PI * 2);
+  context.stroke();
   context.restore();
 }
 
