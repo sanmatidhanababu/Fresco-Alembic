@@ -322,6 +322,12 @@ h1 {
   font-weight: 700;
 }
 
+.dual-route-target {
+  color: #c3b994;
+  font-size: 0.48rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .dual-route-card progress {
   display: block;
   width: 100%;

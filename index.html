@@ -78,6 +78,7 @@
                 <span>Purity</span>
                 <strong id="solar-purity">0%</strong>
               </div>
+              <span id="solar-target" class="dual-route-target">Target 0.12 units · 95%</span>
               <progress id="solar-progress" value="0" max="100" aria-label="Solar flask collection progress">0%</progress>
               <div class="dual-route-valves">
                 <span id="solar-feed-status" class="valve-indicator" data-state="closed">Feed · CLOSED</span>
@@ -98,6 +99,7 @@
                 <span>Purity</span>
                 <strong id="lunar-purity">0%</strong>
               </div>
+              <span id="lunar-target" class="dual-route-target">Target 0.14 units · 97%</span>
               <progress id="lunar-progress" value="0" max="100" aria-label="Lunar flask collection progress">0%</progress>
               <div class="dual-route-valves">
                 <span id="lunar-feed-status" class="valve-indicator" data-state="closed">Feed · CLOSED</span>
@@ -144,35 +146,63 @@
           </div>
         </section>
         <section id="tutorial-panel" class="tutorial-panel" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
-          <div class="tutorial-heading">
-            <p class="eyebrow">Field notes</p>
-            <h2 id="tutorial-title">A guide to the alembic</h2>
-            <p>Learn the controls and the safe route to a pure elixir before the plaster dries.</p>
+          <div id="tutorial-level-one">
+            <div class="tutorial-heading">
+              <p class="eyebrow">Field notes</p>
+              <h2 id="tutorial-title">A guide to the alembic</h2>
+              <p>Learn the controls and the safe route to a pure elixir before the plaster dries.</p>
+            </div>
+            <div class="tutorial-grid">
+              <article>
+                <h3>Operate the valves</h3>
+                <p>Hover over a wheel to identify it, then click to turn it. Focus the canvas and use the arrow keys to select a valve; press Enter or Space to toggle it.</p>
+                <p><kbd>P</kbd> or <kbd>Esc</kbd> pauses and resumes the experiment.</p>
+                <p>Valve changes clank, and running steam hisses. A nearby sentry may become suspicious, and repeated noise can alert it; sentries resume patrol once the workshop is quiet.</p>
+              </article>
+              <article>
+                <h3>Follow the liquid</h3>
+                <p>This level has one condenser and one collection flask. Keep both valves open as the alembic warms; only vapor at or above 95% purity enters the condenser.</p>
+              </article>
+              <article>
+                <h3>Manage temperature</h3>
+                <p>Normal Level 1 collection stays below 60°C. Transfer slows above 60°C, warnings begin at 70°C, and 90°C ends the run. Close Steam if the flask needs to cool.</p>
+              </article>
+              <article>
+                <h3>Isolate pure elixir</h3>
+                <p>Complete these steps before the five-minute plaster deadline:</p>
+                <ol>
+                  <li>Open the Steam feed to warm the alembic.</li>
+                  <li>Open the Elixir outlet and keep both valves open until vapor reaches 95% purity.</li>
+                  <li>Collect 0.12 units of pure elixir in the single flask.</li>
+                </ol>
+              </article>
+            </div>
           </div>
-          <div class="tutorial-grid">
-            <article>
-              <h3>Operate the valves</h3>
-              <p>Hover over a wheel to identify it, then click to turn it. Focus the canvas and use the arrow keys to select a valve; press Enter or Space to toggle it.</p>
-              <p><kbd>P</kbd> or <kbd>Esc</kbd> pauses and resumes the experiment.</p>
-              <p>Valve changes clank, and running steam hisses. A nearby sentry may become suspicious, and repeated noise can alert it; sentries resume patrol once the workshop is quiet.</p>
-            </article>
-            <article>
-              <h3>Follow the liquid</h3>
-              <p>This level has one condenser and one collection flask. Keep both valves open as the alembic warms; only vapor at or above 95% purity enters the condenser.</p>
-            </article>
-            <article>
-              <h3>Manage temperature</h3>
-              <p>Normal Level 1 collection stays below 60°C. Transfer slows above 60°C, warnings begin at 70°C, and 90°C ends the run. Close Steam if the flask needs to cool.</p>
-            </article>
-            <article>
-              <h3>Isolate pure elixir</h3>
-              <p>Complete these steps before the five-minute plaster deadline:</p>
-              <ol>
-                <li>Open the Steam feed to warm the alembic.</li>
-                <li>Open the Elixir outlet and keep both valves open until vapor reaches 95% purity.</li>
-                <li>Collect 0.12 units of pure elixir in the single flask.</li>
-              </ol>
-            </article>
+          <div id="tutorial-level-two" hidden>
+            <div class="tutorial-heading">
+              <p class="eyebrow">Level 2 · Field notes</p>
+              <h2 id="tutorial-title-level-two">Twin Distillation</h2>
+              <p>Work the split scaffold lanes while sentries patrol the central walkway.</p>
+            </div>
+            <div class="tutorial-grid">
+              <article>
+                <h3>Two isolated objectives</h3>
+                <p>Collect 0.12 units at 95% purity in the Solar flask and 0.14 units at 97% purity in the Lunar flask. The two routes cannot share liquid.</p>
+              </article>
+              <article>
+                <h3>Manage heat</h3>
+                <p>Level 2 warms flasks faster and cools them more slowly. Safe is 48°C, warnings begin at 58°C, and 74°C ends the run. Close a finished lane's valves so its flask can cool while you work on the other.</p>
+              </article>
+              <article>
+                <h3>Stay quiet</h3>
+                <p>Valve clanks and the recurring steam hiss carry to nearby sentries. A first noise raises suspicion; another noise while a sentry is suspicious triggers an alert. Let the workshop settle before making more noise.</p>
+              </article>
+              <article>
+                <h3>Mind the deadline</h3>
+                <p>The shared lime-plaster timer is three minutes. Use the Solar and Lunar HUD cards to track each input, temperature, condenser, flask, and objective.</p>
+                <p>Click a valve or focus the canvas and use the arrow keys, then Enter or Space. Press <kbd>P</kbd> or <kbd>Esc</kbd> to pause.</p>
+              </article>
+            </div>
           </div>
           <button id="tutorial-complete" class="dialog-button" type="button">Begin experiment</button>
         </section>

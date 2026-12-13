@@ -28,18 +28,32 @@ const GAME_LEVEL = {
 const LEVEL_TWO = {
   number: 2,
   name: "Twin Distillation",
+  rules: {
+    ...GAME_LEVEL.rules,
+    safeFlaskTemperature: 48,
+    warningFlaskTemperature: 58,
+    criticalFlaskTemperature: 74,
+    flaskCoolingRate: 0.035,
+    heatPerLiquidUnit: 300,
+    plasterDryingSeconds: 180,
+  },
   initialState: {
     vesselLiquid: 0.82,
     heat: 0.12,
   },
-  objective: {
-    targetPurity: 95,
-    targetAmount: 0.12,
-    basePurity: 90,
-  },
   routes: [
-    { id: "solar", label: "SOLAR", x: 0.34 },
-    { id: "lunar", label: "LUNAR", x: 0.66 },
+    {
+      id: "solar",
+      label: "SOLAR",
+      x: 0.34,
+      objective: { targetPurity: 95, targetAmount: 0.12, basePurity: 90 },
+    },
+    {
+      id: "lunar",
+      label: "LUNAR",
+      x: 0.66,
+      objective: { targetPurity: 97, targetAmount: 0.14, basePurity: 90 },
+    },
   ],
 };
 
@@ -56,6 +70,21 @@ const SENTRY_RULES = {
   suspiciousSeconds: 2.8,
   valveNoiseIntensity: 0.82,
 };
+
+const LEVEL_TWO_STEALTH_RULES = {
+  ...SENTRY_RULES,
+  hearingRadius: 0.64,
+  valveNoiseIntensity: 0.62,
+  steamNoiseIntensity: 0.92,
+};
+
+function getActiveGameRules() {
+  return activeLevel.number === 2 ? LEVEL_TWO.rules : GAME_RULES;
+}
+
+function getActiveSentryRules() {
+  return activeLevel.number === 2 ? LEVEL_TWO_STEALTH_RULES : SENTRY_RULES;
+}
 
 const PURIFICATION_RULES = {
   ...GAME_LEVEL.objective,
@@ -134,10 +163,13 @@ const sentries = [
     patrolMin: 0.315,
     patrolMax: 0.445,
     startX: 0.33,
+    startPatrolMin: 0.315,
+    startPatrolMax: 0.445,
     direction: 1,
     startDirection: 1,
     speed: 0.055,
     hearingRadius: SENTRY_RULES.hearingRadius,
+    levelTwoPatrol: { startX: 0.445, patrolMin: 0.405, patrolMax: 0.49, direction: 1 },
     state: "idle",
     stateTimer: 0.8,
     initialIdleSeconds: 0.8,
@@ -151,10 +183,13 @@ const sentries = [
     patrolMin: 0.555,
     patrolMax: 0.685,
     startX: 0.67,
+    startPatrolMin: 0.555,
+    startPatrolMax: 0.685,
     direction: -1,
     startDirection: -1,
     speed: 0.055,
     hearingRadius: SENTRY_RULES.hearingRadius,
+    levelTwoPatrol: { startX: 0.555, patrolMin: 0.51, patrolMax: 0.595, direction: -1 },
     state: "idle",
     stateTimer: 1.25,
     initialIdleSeconds: 1.25,
@@ -167,6 +202,7 @@ const sentryNoiseState = {
   nextId: 0,
   activeNoise: null,
   steamNoiseElapsed: 0,
+  steamNoiseRouteIndex: 0,
 };
 
 let canvas;
@@ -198,6 +234,8 @@ let tutorialButton;
 let tutorialCompleteButton;
 let tutorialStatusElement;
 let tutorialPanel;
+let levelOneTutorialContent;
+let levelTwoTutorialContent;
 let pausePanel;
 let resultsPanelElement;
 let resultsEyebrowElement;
@@ -242,6 +280,7 @@ function initializeGame() {
       condenserLevel: document.getElementById(`${prefix}-condenser-level`),
       flaskLevel: document.getElementById(`${prefix}-flask-level`),
       purity: document.getElementById(`${prefix}-purity`),
+      target: document.getElementById(`${prefix}-target`),
       progress: document.getElementById(`${prefix}-progress`),
       feedValve: document.getElementById(`${prefix}-feed-status`),
       outletValve: document.getElementById(`${prefix}-outlet-status`),
@@ -253,6 +292,8 @@ function initializeGame() {
   tutorialCompleteButton = document.getElementById("tutorial-complete");
   tutorialStatusElement = document.getElementById("tutorial-status");
   tutorialPanel = document.getElementById("tutorial-panel");
+  levelOneTutorialContent = document.getElementById("tutorial-level-one");
+  levelTwoTutorialContent = document.getElementById("tutorial-level-two");
   pausePanel = document.getElementById("pause-panel");
   resultsPanelElement = document.getElementById("results-panel");
   resultsEyebrowElement = document.getElementById("results-eyebrow");
@@ -274,7 +315,8 @@ function initializeGame() {
     || !sentryAwarenessElement || !singleRouteHudElement || !dualRouteHudElement
     || !Object.values(dualRouteHudElements).every((elements) => Object.values(elements).every(Boolean))
     || !pauseButton || !resumeButton || !tutorialButton
-    || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel || !pausePanel
+    || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel
+    || !levelOneTutorialContent || !levelTwoTutorialContent || !pausePanel
     || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
     || !resultsSummaryElement || !resultsPurityElement || !resultsElapsedElement
     || !resultsProgressionElement || !retryButton || !restartButton || !continueButton) {
@@ -457,7 +499,9 @@ function updateControlUI() {
   pauseButton.disabled = tutorialState.open || terminal;
   tutorialButton.disabled = tutorialState.open || terminal;
   tutorialStatusElement.textContent = tutorialState.completed ? "Tutorial complete" : "Tutorial not complete";
-  tutorialCompleteButton.textContent = tutorialState.completed ? "Continue experiment" : "Begin experiment";
+  tutorialCompleteButton.textContent = activeLevel.number === 2
+    ? "Enter the lanes"
+    : tutorialState.completed ? "Continue experiment" : "Begin experiment";
 }
 
 function togglePause() {
@@ -486,6 +530,7 @@ function resumeGame() {
 
 function openTutorial() {
   if (tutorialState.open || gameSession.status === "lost" || gameSession.status === "won") return;
+  updateTutorialContent();
   tutorialState.wasPaused = gameSession.paused;
   tutorialState.open = true;
   gameSession.paused = true;
@@ -495,6 +540,16 @@ function openTutorial() {
   updateControlUI();
   updateHud();
   tutorialCompleteButton.focus();
+}
+
+function updateTutorialContent() {
+  const levelTwo = activeLevel.number === 2;
+  levelOneTutorialContent.hidden = levelTwo;
+  levelTwoTutorialContent.hidden = !levelTwo;
+  tutorialPanel.setAttribute(
+    "aria-labelledby",
+    levelTwo ? "tutorial-title-level-two" : "tutorial-title",
+  );
 }
 
 function completeTutorial() {
@@ -522,7 +577,7 @@ function toggleValve(valve) {
   emitNoise(
     valve.x * gameState.width,
     valve.y * gameState.height,
-    SENTRY_RULES.valveNoiseIntensity,
+    getActiveSentryRules().valveNoiseIntensity,
   );
   if (!gameSession.started) {
     gameSession.started = true;
@@ -552,13 +607,17 @@ function setSentryState(sentry, state, duration = 0) {
 }
 
 function updateSentries(deltaTime) {
-  const flowingRoute = apparatus.routes.find((route) => route.steamFlow > 0.002);
+  const rules = getActiveSentryRules();
+  const flowingRoutes = apparatus.routes.filter((route) => route.steamFlow > 0.002);
+  const flowingRoute = flowingRoutes.length > 0
+    ? flowingRoutes[sentryNoiseState.steamNoiseRouteIndex % flowingRoutes.length]
+    : null;
   const steamFlowing = activeLevel.number === 2
-    ? Boolean(flowingRoute)
+    ? flowingRoutes.length > 0
     : apparatus.steamFlow > 0.002;
   if (steamFlowing) {
     sentryNoiseState.steamNoiseElapsed += deltaTime;
-    if (sentryNoiseState.steamNoiseElapsed >= SENTRY_RULES.steamNoiseInterval) {
+    if (sentryNoiseState.steamNoiseElapsed >= rules.steamNoiseInterval) {
       sentryNoiseState.steamNoiseElapsed = 0;
       const steamValve = flowingRoute
         ? flowingRoute.feedValve
@@ -566,11 +625,13 @@ function updateSentries(deltaTime) {
       emitNoise(
         steamValve.x * gameState.width,
         steamValve.y * gameState.height,
-        SENTRY_RULES.steamNoiseIntensity,
+        rules.steamNoiseIntensity,
       );
+      if (activeLevel.number === 2) sentryNoiseState.steamNoiseRouteIndex += 1;
     }
   } else {
     sentryNoiseState.steamNoiseElapsed = 0;
+    sentryNoiseState.steamNoiseRouteIndex = 0;
   }
 
   const noise = sentryNoiseState.activeNoise;
@@ -586,11 +647,11 @@ function updateSentries(deltaTime) {
       sentry.lastHeardNoiseId = noise.id;
       sentry.investigateX = noise.x;
       if (sentry.state === "alerted") {
-        sentry.stateTimer = SENTRY_RULES.alertedSeconds;
-      } else if (sentry.state === "suspicious" || noise.intensity >= SENTRY_RULES.alertThreshold) {
-        setSentryState(sentry, "alerted", SENTRY_RULES.alertedSeconds);
+        sentry.stateTimer = rules.alertedSeconds;
+      } else if (sentry.state === "suspicious" || noise.intensity >= rules.alertThreshold) {
+        setSentryState(sentry, "alerted", rules.alertedSeconds);
       } else {
-        setSentryState(sentry, "suspicious", SENTRY_RULES.suspiciousSeconds);
+        setSentryState(sentry, "suspicious", rules.suspiciousSeconds);
       }
     }
 
@@ -703,9 +764,13 @@ function getDualRouteApparatusStatus() {
   if (gameSession.paused) return "Experiment paused · press P or Escape to resume";
 
   return apparatus.routes.map((route) => {
-    if (route.status === "complete") return `${route.label} complete`;
+    if (route.status === "complete") {
+      return route.feedValve.open || route.outletValve.open
+        ? `${route.label} target met · close valves to cool`
+        : `${route.label} complete`;
+    }
     if (route.feedValve.open && route.outletValve.open) {
-      return `${route.label} ${route.purity >= LEVEL_TWO.objective.targetPurity ? "collecting" : "warming"}`;
+      return `${route.label} ${route.purity >= route.objective.targetPurity ? "collecting" : "warming"}`;
     }
     if (route.feedValve.open) return `${route.label} heating`;
     if (route.outletValve.open) return `${route.label} waiting for feed`;
@@ -721,6 +786,7 @@ function formatTime(seconds) {
 }
 
 function updateHud() {
+  const rules = getActiveGameRules();
   plasterTimerElement.textContent = formatTime(gameSession.plasterRemaining);
   levelIndicatorElement.textContent = `Level ${activeLevel.number} · ${activeLevel.name}`;
   objectiveElement.textContent = getObjectiveMessage();
@@ -754,9 +820,9 @@ function updateHud() {
     for (const flask of apparatus.flasks) {
       const chamber = apparatus.chambers.find((candidate) => candidate.side === flask.side);
       elixirTemperatureElement.textContent = `${flask.label} ${Math.round(flask.temperature)}°C`;
-      elixirTemperatureElement.dataset.state = flask.temperature >= GAME_RULES.criticalFlaskTemperature
+      elixirTemperatureElement.dataset.state = flask.temperature >= rules.criticalFlaskTemperature
         ? "critical"
-        : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+        : flask.temperature >= rules.warningFlaskTemperature ? "warning" : "safe";
       const fillPercent = getCapacityPercent(flask.amount, flask.capacity);
       elixirFlaskLevelElement.value = fillPercent;
       elixirFlaskLevelElement.textContent = `${fillPercent}%`;
@@ -775,11 +841,11 @@ function updateHud() {
   }
 
   const warmFlask = apparatus.flasks.find(
-    (flask) => flask.temperature >= GAME_RULES.warningFlaskTemperature,
+    (flask) => flask.temperature >= rules.warningFlaskTemperature,
   );
   overheatingWarningElement.hidden = !warmFlask;
   if (warmFlask) {
-    const critical = warmFlask.temperature >= GAME_RULES.criticalFlaskTemperature;
+    const critical = warmFlask.temperature >= rules.criticalFlaskTemperature;
     overheatingWarningElement.textContent = `${critical ? "CRITICAL HEAT" : "OVERHEATING WARNING"} · ${warmFlask.label} FLASK`;
     overheatingWarningElement.dataset.state = critical ? "critical" : "warning";
   } else {
@@ -792,15 +858,16 @@ function updateHud() {
 }
 
 function updateDualRouteHud() {
+  const rules = getActiveGameRules();
   for (const route of apparatus.routes) {
     const elements = dualRouteHudElements[route.id];
     const temperature = Math.round(route.flask.temperature);
     const fillPercent = getCapacityPercent(route.flask.amount, route.flask.capacity);
     const condenserPercent = getCapacityPercent(route.chamber.condensate, route.chamber.capacity);
     const progressPercent = Math.round(route.progress * 100);
-    const temperatureState = temperature >= GAME_RULES.criticalFlaskTemperature
+    const temperatureState = temperature >= rules.criticalFlaskTemperature
       ? "critical"
-      : temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+      : temperature >= rules.warningFlaskTemperature ? "warning" : "safe";
 
     elements.card.dataset.state = route.status;
     elements.card.setAttribute("aria-label", `${route.label} route · ${route.status}`);
@@ -810,6 +877,7 @@ function updateDualRouteHud() {
     elements.condenserLevel.textContent = `${condenserPercent}%`;
     elements.flaskLevel.textContent = `${fillPercent}%`;
     elements.purity.textContent = `${Math.round(route.purity)}%`;
+    elements.target.textContent = `${route.objective.targetAmount.toFixed(2)} units · ${route.objective.targetPurity}%`;
     elements.progress.value = progressPercent;
     elements.progress.textContent = `${progressPercent}%`;
 
@@ -830,10 +898,17 @@ function getObjectiveMessage() {
       : "Objective complete · Pure elixir isolated.";
   }
   if (gameSession.status === "lost") return "Objective failed · See the experiment result.";
-  if (tutorialState.open) return `Guided challenge · Open Steam, then the ${PURIFICATION_RULES.targetLabel} outlet.`;
+  if (tutorialState.open) {
+    return activeLevel.number === 2
+      ? "Twin Distillation · Review the lane targets, heat limits, and sentry routes."
+      : `Guided challenge · Open Steam, then the ${PURIFICATION_RULES.targetLabel} outlet.`;
+  }
   if (gameSession.paused) return "Objective paused · Resume when ready.";
   if (activeLevel.number === 2) {
-    return `Dual objective · Fill both flasks to ${LEVEL_TWO.objective.targetAmount.toFixed(2)} units at ${LEVEL_TWO.objective.targetPurity}% purity before the shared timer expires.`;
+    const targets = apparatus.routes.map((route) => (
+      `${route.label} ${route.objective.targetAmount.toFixed(2)} units at ${route.objective.targetPurity}%`
+    )).join(" · ");
+    return `Dual objective · ${targets} before the shared plaster deadline.`;
   }
 
   const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
@@ -900,16 +975,18 @@ function updateDualPurificationState() {
       heat: route.heat,
       feedOpen: route.feedValve.open,
       targetOutletOpen: route.outletValve.open,
+      targetPurity: route.objective.targetPurity,
+      basePurity: route.objective.basePurity,
     });
-    route.progress = Math.min(1, route.flask.amount / LEVEL_TWO.objective.targetAmount);
+    route.progress = Math.min(1, route.flask.amount / route.objective.targetAmount);
     route.purity = route.flask.amount > 0
       ? route.flask.purity
       : route.feedValve.open && route.outletValve.open ? stream.purity : 0;
-    route.status = route.flask.amount >= LEVEL_TWO.objective.targetAmount
-      && route.flask.purity >= LEVEL_TWO.objective.targetPurity
+    route.status = route.flask.amount >= route.objective.targetAmount
+      && route.flask.purity >= route.objective.targetPurity
       ? "complete"
       : route.feedValve.open && route.outletValve.open
-        ? route.purity >= LEVEL_TWO.objective.targetPurity ? "isolating" : "warming"
+        ? route.purity >= route.objective.targetPurity ? "isolating" : "warming"
         : route.flask.amount > 0 ? "collecting" : "ready";
   }
 
@@ -934,20 +1011,27 @@ function updateDualPurificationState() {
             : "ready";
 }
 
-function purifyLiquid({ heat, feedOpen, targetOutletOpen }) {
+function purifyLiquid({
+  heat,
+  feedOpen,
+  targetOutletOpen,
+  targetPurity = PURIFICATION_RULES.targetPurity,
+  basePurity = PURIFICATION_RULES.basePurity,
+  invalidPurity = PURIFICATION_RULES.invalidPurity,
+}) {
   const isolated = feedOpen && targetOutletOpen;
   const boundedHeat = Math.max(0, Math.min(1, heat));
   const purity = isolated
-    ? Math.round(PURIFICATION_RULES.basePurity + boundedHeat * (100 - PURIFICATION_RULES.basePurity))
-    : PURIFICATION_RULES.invalidPurity;
+    ? Math.round(basePurity + boundedHeat * (100 - basePurity))
+    : invalidPurity;
 
   return {
-    type: purity >= PURIFICATION_RULES.targetPurity ? "pure" : "impure",
+    type: purity >= targetPurity ? "pure" : "impure",
     purity,
   };
 }
 
-function addLiquid(container, incomingAmount, incomingPurity) {
+function addLiquid(container, incomingAmount, incomingPurity, targetPurity = PURIFICATION_RULES.targetPurity) {
   const amountKey = container.condensate === undefined ? "amount" : "condensate";
   const currentAmount = container[amountKey];
   const acceptedAmount = Math.min(incomingAmount, container.capacity - currentAmount);
@@ -958,7 +1042,7 @@ function addLiquid(container, incomingAmount, incomingPurity) {
     ? (container.purity * currentAmount + incomingPurity * acceptedAmount) / combinedAmount
     : incomingPurity;
   container[amountKey] = combinedAmount;
-  container.liquidType = container.purity >= PURIFICATION_RULES.targetPurity ? "pure" : "impure";
+  container.liquidType = container.purity >= targetPurity ? "pure" : "impure";
   return acceptedAmount;
 }
 
@@ -1089,7 +1173,7 @@ function configureLevelTwoNetwork() {
       side: definition.id,
       amount: 0,
       capacity: 0.62,
-      temperature: GAME_RULES.ambientTemperature,
+      temperature: LEVEL_TWO.rules.ambientTemperature,
       warning: false,
       purity: 0,
       liquidType: "empty",
@@ -1134,6 +1218,7 @@ function configureLevelTwoNetwork() {
       chamber,
       flask,
       pipes,
+      objective: definition.objective,
       initialVesselLiquid: LEVEL_TWO.initialState.vesselLiquid,
       vesselLiquid: LEVEL_TWO.initialState.vesselLiquid,
       heat: LEVEL_TWO.initialState.heat,
@@ -1161,7 +1246,7 @@ function restartLevelTwo() {
   gameSession.status = "ready";
   gameSession.started = false;
   gameSession.paused = false;
-  gameSession.plasterRemaining = GAME_RULES.plasterDryingSeconds;
+  gameSession.plasterRemaining = getActiveGameRules().plasterDryingSeconds;
   gameSession.elapsedSeconds = 0;
   gameSession.lastHudSecond = null;
   gameSession.hudRefreshElapsed = 0;
@@ -1178,20 +1263,21 @@ function restartLevelTwo() {
   purificationState.progress = 0;
   purificationState.purity = 0;
   purificationState.status = "ready";
-  tutorialState.open = false;
+  tutorialState.open = true;
   tutorialState.wasPaused = false;
   resetSentries();
 
   resultsPanelElement.hidden = true;
   pausePanel.hidden = true;
-  tutorialPanel.hidden = true;
+  tutorialPanel.hidden = false;
+  updateTutorialContent();
   canvas.style.cursor = "default";
   statusElement.dataset.state = "ready";
   statusElement.textContent = getApparatusStatus();
   updateControlUI();
   updateHud();
   renderGame();
-  canvas.focus({ preventScroll: true });
+  tutorialCompleteButton.focus();
 }
 
 function formatElapsedTime(seconds) {
@@ -1265,9 +1351,15 @@ function restartLevelOne() {
 function resetSentries() {
   sentryNoiseState.activeNoise = null;
   sentryNoiseState.steamNoiseElapsed = 0;
+  sentryNoiseState.steamNoiseRouteIndex = 0;
+  const rules = getActiveSentryRules();
   for (const sentry of sentries) {
-    sentry.x = sentry.startX;
-    sentry.direction = sentry.startDirection;
+    const levelTwoPatrol = activeLevel.number === 2 ? sentry.levelTwoPatrol : null;
+    sentry.x = levelTwoPatrol ? levelTwoPatrol.startX : sentry.startX;
+    sentry.patrolMin = levelTwoPatrol ? levelTwoPatrol.patrolMin : sentry.startPatrolMin;
+    sentry.patrolMax = levelTwoPatrol ? levelTwoPatrol.patrolMax : sentry.startPatrolMax;
+    sentry.direction = levelTwoPatrol ? levelTwoPatrol.direction : sentry.startDirection;
+    sentry.hearingRadius = rules.hearingRadius;
     sentry.state = "idle";
     sentry.stateTimer = sentry.initialIdleSeconds;
     sentry.lastHeardNoiseId = 0;
@@ -1277,10 +1369,11 @@ function resetSentries() {
 }
 
 function getPlasterDryingProgress() {
-  return 1 - gameSession.plasterRemaining / GAME_RULES.plasterDryingSeconds;
+  return 1 - gameSession.plasterRemaining / getActiveGameRules().plasterDryingSeconds;
 }
 
 function updateGame(deltaTime) {
+  const rules = getActiveGameRules();
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
   if (gameSession.status === "lost" || gameSession.status === "won"
@@ -1294,7 +1387,7 @@ function updateGame(deltaTime) {
 
   gameSession.plasterRemaining = Math.max(0, gameSession.plasterRemaining - deltaTime);
   const overheatedFlask = apparatus.flasks.find(
-    (flask) => flask.temperature >= GAME_RULES.criticalFlaskTemperature,
+    (flask) => flask.temperature >= rules.criticalFlaskTemperature,
   );
   if (overheatedFlask) {
     triggerGameOver(`${overheatedFlask.label} collection flask overheated at ${Math.round(overheatedFlask.temperature)}°C.`);
@@ -1415,6 +1508,7 @@ function updateApparatus(deltaTime) {
 }
 
 function updateDualApparatus(deltaTime) {
+  const rules = getActiveGameRules();
   for (const route of apparatus.routes) {
     const feed = route.feedValve;
     const outlet = route.outletValve;
@@ -1431,12 +1525,11 @@ function updateDualApparatus(deltaTime) {
       heat: route.heat,
       feedOpen: feed.open,
       targetOutletOpen: outlet.open,
+      targetPurity: route.objective.targetPurity,
+      basePurity: route.objective.basePurity,
     });
-    const routeComplete = flask.amount >= LEVEL_TWO.objective.targetAmount
-      && flask.purity >= LEVEL_TWO.objective.targetPurity;
-    const canReceiveSteam = !routeComplete
-      && (chamber.condensate < chamber.capacity
-        || (outlet.open && flask.amount < flask.capacity));
+    const canReceiveSteam = chamber.condensate < chamber.capacity
+      || (outlet.open && flask.amount < flask.capacity);
     const steamRate = feed.open && outlet.open && condensation.type === "pure"
       && canReceiveSteam && route.vesselLiquid > 0
       ? Math.max(0, route.heat - 0.18) * 0.08
@@ -1447,22 +1540,21 @@ function updateDualApparatus(deltaTime) {
     chamber.steamFlow = route.steamFlow;
 
     if (steamProduced > 0) {
-      addLiquid(chamber, steamProduced * 0.86, condensation.purity);
+      addLiquid(chamber, steamProduced * 0.86, condensation.purity, route.objective.targetPurity);
     }
 
     const canTransfer = chamber.liquidType === "pure"
-      && chamber.purity >= LEVEL_TWO.objective.targetPurity;
+      && chamber.purity >= route.objective.targetPurity;
     let transferred = 0;
-    if (!routeComplete && outlet.open && canTransfer && flask.amount < flask.capacity) {
+    if (outlet.open && canTransfer && flask.amount < flask.capacity) {
       const thermalEfficiency = Math.max(
         0.45,
-        1 - Math.max(0, flask.temperature - GAME_RULES.safeFlaskTemperature) * 0.012,
+        1 - Math.max(0, flask.temperature - rules.safeFlaskTemperature) * 0.012,
       );
       transferred = Math.min(
         chamber.condensate,
         deltaTime * (0.09 + route.heat * 0.035) * thermalEfficiency,
         flask.capacity - flask.amount,
-        LEVEL_TWO.objective.targetAmount - flask.amount,
       );
       const transferredPurity = chamber.purity;
       chamber.condensate -= transferred;
@@ -1471,18 +1563,18 @@ function updateDualApparatus(deltaTime) {
         chamber.purity = 0;
         chamber.liquidType = "empty";
       }
-      addLiquid(flask, transferred, transferredPurity);
+      addLiquid(flask, transferred, transferredPurity, route.objective.targetPurity);
     }
 
     const wasWarning = flask.warning;
-    const heatGain = transferred * GAME_RULES.heatPerLiquidUnit;
-    const heatLoss = Math.max(0, flask.temperature - GAME_RULES.ambientTemperature)
-      * GAME_RULES.flaskCoolingRate * deltaTime;
+    const heatGain = transferred * rules.heatPerLiquidUnit;
+    const heatLoss = Math.max(0, flask.temperature - rules.ambientTemperature)
+      * rules.flaskCoolingRate * deltaTime;
     flask.temperature = Math.max(
-      GAME_RULES.ambientTemperature,
+      rules.ambientTemperature,
       Math.min(120, flask.temperature + heatGain - heatLoss),
     );
-    flask.warning = flask.temperature >= GAME_RULES.warningFlaskTemperature;
+    flask.warning = flask.temperature >= rules.warningFlaskTemperature;
     if (!wasWarning && flask.warning) {
       statusElement.textContent = `Warning · ${flask.label} collection flask is overheating`;
     }
@@ -1492,7 +1584,7 @@ function updateDualApparatus(deltaTime) {
         pipe.flowing = feed.open && route.steamFlow > 0;
       } else {
         const targetLineReady = chamber.liquidType === "pure"
-          && chamber.purity >= LEVEL_TWO.objective.targetPurity;
+          && chamber.purity >= route.objective.targetPurity;
         pipe.flowing = outlet.open && targetLineReady
           && chamber.condensate > 0 && flask.amount < flask.capacity;
       }
@@ -1525,6 +1617,9 @@ function renderGame() {
   context.fillRect(0, 0, width, height);
 
   drawArchitectureBackground(width, height, elapsed);
+  if (activeLevel.number === 2) {
+    drawLevelTwoScene(width, height, elapsed);
+  }
   drawPlasterDrying(width, height);
   drawAmbientLight(centerX, centerY, pointer, scale);
   drawScaffolding(width, height);
@@ -1873,7 +1968,74 @@ function drawWallMedallions(width, height, elapsed) {
   }
 }
 
+function drawLevelTwoScene(width, height, elapsed) {
+  const lanes = [
+    { left: 0.055, right: 0.42, tint: "rgb(176 129 68 / 11%)", accent: "rgb(223 174 103 / 32%)" },
+    { left: 0.58, right: 0.945, tint: "rgb(78 130 118 / 12%)", accent: "rgb(140 206 185 / 30%)" },
+  ];
+
+  context.save();
+  for (const [index, lane] of lanes.entries()) {
+    const left = width * lane.left;
+    const right = width * lane.right;
+    const top = height * 0.34;
+    const bottom = height * 0.82;
+    const laneLight = context.createLinearGradient(left, top, right, bottom);
+    laneLight.addColorStop(0, "rgb(0 0 0 / 0%)");
+    laneLight.addColorStop(0.52, lane.tint);
+    laneLight.addColorStop(1, "rgb(0 0 0 / 0%)");
+    context.fillStyle = laneLight;
+    context.fillRect(left, top, right - left, bottom - top);
+
+    context.strokeStyle = lane.accent;
+    context.lineWidth = Math.max(1, width * 0.0015);
+    context.beginPath();
+    context.moveTo(left + width * 0.018, height * 0.68);
+    context.quadraticCurveTo(
+      (left + right) / 2,
+      height * (0.25 + Math.sin(elapsed * 0.4 + index) * 0.004),
+      right - width * 0.018,
+      height * 0.68,
+    );
+    context.lineTo(right - width * 0.018, bottom);
+    context.moveTo(left + width * 0.018, height * 0.68);
+    context.lineTo(left + width * 0.018, bottom);
+    context.stroke();
+
+    for (let tile = 0; tile < 7; tile += 1) {
+      const x = left + ((right - left) * (tile + 1)) / 8;
+      context.fillStyle = index === 0 ? "rgb(215 164 93 / 24%)" : "rgb(131 194 171 / 23%)";
+      context.save();
+      context.translate(x, height * 0.59);
+      context.rotate(Math.PI / 4);
+      context.fillRect(-2, -2, 4, 4);
+      context.restore();
+    }
+
+    context.fillStyle = index === 0 ? "rgb(230 190 127 / 78%)" : "rgb(169 216 190 / 76%)";
+    context.font = `600 ${Math.max(8, height * 0.018)}px "Segoe UI", Arial, sans-serif`;
+    context.textAlign = "center";
+    context.fillText(index === 0 ? "SOLAR BAY" : "LUNAR BAY", (left + right) / 2, height * 0.34);
+  }
+
+  context.setLineDash([4, 7]);
+  context.strokeStyle = "rgb(224 197 141 / 34%)";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(width * 0.5, height * 0.52);
+  context.lineTo(width * 0.5, height * 0.81);
+  context.stroke();
+  context.setLineDash([]);
+  context.restore();
+}
+
 function drawScaffolding(width, height) {
+  if (activeLevel.number === 2) {
+    drawScaffoldBay(width * 0.055, width * 0.405, height);
+    drawScaffoldBay(width * 0.595, width * 0.945, height);
+    return;
+  }
+
   drawScaffoldBay(width * 0.105, width * 0.30, height);
   drawScaffoldBay(width * 0.70, width * 0.895, height);
 }
@@ -1980,8 +2142,9 @@ function drawSconces(width, height, elapsed) {
 }
 
 function drawCentralWalkway(width, height) {
-  const left = width * 0.29;
-  const right = width * 0.71;
+  const levelTwo = activeLevel.number === 2;
+  const left = width * (levelTwo ? 0.39 : 0.29);
+  const right = width * (levelTwo ? 0.61 : 0.71);
   const y = height * 0.82;
   const boardHeight = Math.max(7, height * 0.028);
 
@@ -1991,12 +2154,12 @@ function drawCentralWalkway(width, height) {
   for (let index = 0; index < 3; index += 1) {
     const boardY = y + index * boardHeight * 0.7;
     const board = context.createLinearGradient(0, boardY, 0, boardY + boardHeight);
-    board.addColorStop(0, "#b38350");
-    board.addColorStop(0.5, "#765238");
-    board.addColorStop(1, "#503a28");
+    board.addColorStop(0, levelTwo ? "#9f8c61" : "#b38350");
+    board.addColorStop(0.5, levelTwo ? "#5d5140" : "#765238");
+    board.addColorStop(1, levelTwo ? "#39362d" : "#503a28");
     context.fillStyle = board;
     context.fillRect(left, boardY, right - left, boardHeight);
-    context.strokeStyle = "rgb(224 180 121 / 58%)";
+    context.strokeStyle = levelTwo ? "rgb(189 206 169 / 58%)" : "rgb(224 180 121 / 58%)";
     context.lineWidth = 1;
     context.strokeRect(left, boardY, right - left, boardHeight);
   }
@@ -2094,8 +2257,9 @@ function drawNoisePulse(width, height) {
   const noise = sentryNoiseState.activeNoise;
   if (!noise) return;
 
+  const rules = getActiveSentryRules();
   const progress = 1 - noise.remaining / noise.duration;
-  const maxRadius = Math.min(width, height) * SENTRY_RULES.hearingRadius * noise.intensity;
+  const maxRadius = Math.min(width, height) * rules.hearingRadius * noise.intensity;
   const radius = Math.max(2, maxRadius * progress);
   const alpha = (noise.remaining / noise.duration) * 0.42;
   context.save();
@@ -2329,6 +2493,7 @@ function drawCondenser(chamber, width, height, elapsed) {
 }
 
 function drawCollectionFlask(flask, width, height) {
+  const rules = getActiveGameRules();
   const x = flask.x * width;
   const y = flask.y * height;
   const flaskWidth = width * 0.052;
@@ -2339,8 +2504,8 @@ function drawCollectionFlask(flask, width, height) {
   context.save();
   const heatRatio = Math.max(
     0,
-    (flask.temperature - GAME_RULES.ambientTemperature)
-      / (GAME_RULES.criticalFlaskTemperature - GAME_RULES.ambientTemperature),
+    (flask.temperature - rules.ambientTemperature)
+      / (rules.criticalFlaskTemperature - rules.ambientTemperature),
   );
   if (heatRatio > 0) {
     const heatGlow = context.createRadialGradient(x, y, 2, x, y, flaskHeight * 1.1);
