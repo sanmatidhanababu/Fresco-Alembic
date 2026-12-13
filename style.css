@@ -254,6 +254,102 @@ h1 {
   background: #9ac9a5;
 }
 
+.dual-route-hud {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.dual-route-hud[hidden] {
+  display: none;
+}
+
+.dual-route-card {
+  display: grid;
+  min-width: 0;
+  gap: 0.28rem;
+  padding: 0.4rem;
+  border: 1px solid rgb(217 188 136 / 24%);
+  background: rgb(43 49 39 / 56%);
+}
+
+.dual-route-card[data-state="complete"] {
+  border-color: rgb(165 214 169 / 58%);
+}
+
+.dual-route-heading,
+.dual-route-readings,
+.dual-route-purity {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem;
+  font-size: 0.52rem;
+}
+
+.dual-route-heading > strong {
+  color: #e6ca94;
+  letter-spacing: 0.05em;
+}
+
+.dual-route-heading span,
+.dual-route-readings,
+.dual-route-purity span {
+  color: #a9a58f;
+}
+
+.dual-route-heading b,
+.dual-route-readings strong,
+.dual-route-purity strong {
+  color: #e7dfc7;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dual-route-temperature {
+  color: #c9c4aa;
+  font-size: 0.56rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dual-route-temperature[data-state="warning"] {
+  color: #f2ad68;
+}
+
+.dual-route-temperature[data-state="critical"] {
+  color: #f18169;
+  font-weight: 700;
+}
+
+.dual-route-card progress {
+  display: block;
+  width: 100%;
+  height: 0.3rem;
+  border: 0;
+  border-radius: 2px;
+  background: #34372d;
+  accent-color: #9ac9a5;
+}
+
+.dual-route-valves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+}
+
+.dual-route-valves .valve-indicator {
+  font-size: 0.46rem;
+}
+
+.dual-route-card[data-state="complete"] progress {
+  accent-color: #a5d6a9;
+}
+
+.dual-route-card[data-state="complete"] progress::-webkit-progress-value {
+  background: #a5d6a9;
+}
+
 .hud-condenser-reading {
   color: #a9a58f;
   font-size: 0.53rem;
@@ -648,6 +744,14 @@ h1 {
 
   .hud-liquid-levels {
     gap: 0.25rem;
+  }
+
+  .dual-route-hud {
+    gap: 0.25rem;
+  }
+
+  .dual-route-card {
+    padding: 0.3rem;
   }
 
   .tutorial-grid {

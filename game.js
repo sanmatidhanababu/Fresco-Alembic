@@ -25,6 +25,25 @@ const GAME_LEVEL = {
   },
 };
 
+const LEVEL_TWO = {
+  number: 2,
+  name: "Twin Distillation",
+  initialState: {
+    vesselLiquid: 0.82,
+    heat: 0.12,
+  },
+  objective: {
+    targetPurity: 95,
+    targetAmount: 0.12,
+    basePurity: 90,
+  },
+  routes: [
+    { id: "solar", label: "SOLAR", x: 0.34 },
+    { id: "lunar", label: "LUNAR", x: 0.66 },
+  ],
+};
+
+let activeLevel = GAME_LEVEL;
 const GAME_RULES = GAME_LEVEL.rules;
 
 const SENTRY_RULES = {
@@ -76,6 +95,7 @@ const apparatus = {
   heat: GAME_LEVEL.initialState.heat,
   steamFlow: 0,
   hoveredValveId: null,
+  routes: [],
 };
 
 const gameSession = {
@@ -103,6 +123,7 @@ const purificationState = {
 
 const progressionState = {
   level2Unlocked: false,
+  level2Complete: false,
 };
 
 const sentries = [
@@ -168,6 +189,9 @@ let elixirCondenserLevelElement;
 let steamValveStatusElement;
 let elixirValveStatusElement;
 let sentryAwarenessElement;
+let singleRouteHudElement;
+let dualRouteHudElement;
+let dualRouteHudElements = {};
 let pauseButton;
 let resumeButton;
 let tutorialButton;
@@ -207,6 +231,22 @@ function initializeGame() {
   steamValveStatusElement = document.getElementById("steam-valve-status");
   elixirValveStatusElement = document.getElementById("elixir-valve-status");
   sentryAwarenessElement = document.getElementById("sentry-awareness");
+  singleRouteHudElement = document.getElementById("single-route-hud");
+  dualRouteHudElement = document.getElementById("dual-route-hud");
+  dualRouteHudElements = Object.fromEntries(LEVEL_TWO.routes.map((route) => {
+    const prefix = route.id;
+    return [route.id, {
+      card: document.getElementById(`${prefix}-route-card`),
+      inputLevel: document.getElementById(`${prefix}-input-level`),
+      temperature: document.getElementById(`${prefix}-temperature`),
+      condenserLevel: document.getElementById(`${prefix}-condenser-level`),
+      flaskLevel: document.getElementById(`${prefix}-flask-level`),
+      purity: document.getElementById(`${prefix}-purity`),
+      progress: document.getElementById(`${prefix}-progress`),
+      feedValve: document.getElementById(`${prefix}-feed-status`),
+      outletValve: document.getElementById(`${prefix}-outlet-status`),
+    }];
+  }));
   pauseButton = document.getElementById("pause-button");
   resumeButton = document.getElementById("resume-button");
   tutorialButton = document.getElementById("tutorial-button");
@@ -231,7 +271,8 @@ function initializeGame() {
     || !purificationTargetElement || !levelIndicatorElement || !objectiveElement
     || !overheatingWarningElement || !elixirFlaskLevelElement || !elixirFlaskLevelReading
     || !elixirCondenserLevelElement || !steamValveStatusElement || !elixirValveStatusElement
-    || !sentryAwarenessElement
+    || !sentryAwarenessElement || !singleRouteHudElement || !dualRouteHudElement
+    || !Object.values(dualRouteHudElements).every((elements) => Object.values(elements).every(Boolean))
     || !pauseButton || !resumeButton || !tutorialButton
     || !tutorialCompleteButton || !tutorialStatusElement || !tutorialPanel || !pausePanel
     || !resultsPanelElement || !resultsEyebrowElement || !resultsTitleElement
@@ -255,8 +296,8 @@ function initializeGame() {
   resumeButton.addEventListener("click", resumeGame);
   tutorialButton.addEventListener("click", openTutorial);
   tutorialCompleteButton.addEventListener("click", completeTutorial);
-  retryButton.addEventListener("click", restartLevelOne);
-  restartButton.addEventListener("click", restartLevelOne);
+  retryButton.addEventListener("click", restartCurrentLevel);
+  restartButton.addEventListener("click", restartCurrentLevel);
   continueButton.addEventListener("click", continueToLevelTwo);
 
   if ("ResizeObserver" in window) {
@@ -511,11 +552,17 @@ function setSentryState(sentry, state, duration = 0) {
 }
 
 function updateSentries(deltaTime) {
-  if (apparatus.steamFlow > 0.002) {
+  const flowingRoute = apparatus.routes.find((route) => route.steamFlow > 0.002);
+  const steamFlowing = activeLevel.number === 2
+    ? Boolean(flowingRoute)
+    : apparatus.steamFlow > 0.002;
+  if (steamFlowing) {
     sentryNoiseState.steamNoiseElapsed += deltaTime;
     if (sentryNoiseState.steamNoiseElapsed >= SENTRY_RULES.steamNoiseInterval) {
       sentryNoiseState.steamNoiseElapsed = 0;
-      const steamValve = apparatus.valves.find((valve) => valve.id === "steam");
+      const steamValve = flowingRoute
+        ? flowingRoute.feedValve
+        : apparatus.valves.find((valve) => valve.id === "steam");
       emitNoise(
         steamValve.x * gameState.width,
         steamValve.y * gameState.height,
@@ -610,6 +657,8 @@ function getValveAt(x, y) {
 }
 
 function getApparatusStatus() {
+  if (activeLevel.number === 2) return getDualRouteApparatusStatus();
+
   const feed = apparatus.valves.find((valve) => valve.id === "steam");
   const outlet = apparatus.valves.find((valve) => valve.id === `${PURIFICATION_RULES.targetSide}-outlet`);
   const warmFlask = apparatus.flasks.find((flask) => flask.temperature >= GAME_RULES.warningFlaskTemperature);
@@ -647,6 +696,23 @@ function getApparatusStatus() {
   return "Steam feed open · heating vessel";
 }
 
+function getDualRouteApparatusStatus() {
+  if (gameSession.status === "won") return "Both purification lanes complete.";
+  if (gameSession.status === "lost") return `Experiment lost · ${gameSession.resultReason}`;
+  if (tutorialState.open) return "Tutorial · review the controls before beginning";
+  if (gameSession.paused) return "Experiment paused · press P or Escape to resume";
+
+  return apparatus.routes.map((route) => {
+    if (route.status === "complete") return `${route.label} complete`;
+    if (route.feedValve.open && route.outletValve.open) {
+      return `${route.label} ${route.purity >= LEVEL_TWO.objective.targetPurity ? "collecting" : "warming"}`;
+    }
+    if (route.feedValve.open) return `${route.label} heating`;
+    if (route.outletValve.open) return `${route.label} waiting for feed`;
+    return `${route.label} idle`;
+  }).join(" · ");
+}
+
 function formatTime(seconds) {
   const totalSeconds = Math.ceil(Math.max(0, seconds));
   const minutes = Math.floor(totalSeconds / 60);
@@ -656,7 +722,7 @@ function formatTime(seconds) {
 
 function updateHud() {
   plasterTimerElement.textContent = formatTime(gameSession.plasterRemaining);
-  levelIndicatorElement.textContent = `Level ${GAME_LEVEL.number} · ${GAME_LEVEL.name}`;
+  levelIndicatorElement.textContent = `Level ${activeLevel.number} · ${activeLevel.name}`;
   objectiveElement.textContent = getObjectiveMessage();
   gamePhaseElement.textContent = gameSession.status === "lost"
     ? "Failed"
@@ -666,36 +732,46 @@ function updateHud() {
   const timer = plasterTimerElement.parentElement;
   timer.dataset.state = gameSession.started && gameSession.plasterRemaining <= 30 ? "warning" : "safe";
 
-  updatePurificationState();
-  const purificationPercent = Math.round(purificationState.progress * 100);
-  purificationProgressElement.value = purificationPercent;
-  purificationProgressElement.textContent = `${purificationPercent}%`;
-  purificationAmountElement.textContent = `${purificationPercent}% collected`;
-  purificationPurityElement.textContent = `${Math.round(purificationState.purity)}% purity`;
-  purificationTargetElement.textContent = `Target: ${PURIFICATION_RULES.targetLabel} · ${PURIFICATION_RULES.targetPurity}% · ${PURIFICATION_RULES.targetAmount.toFixed(2)} units`;
-  purificationHudElement.dataset.state = purificationState.status;
+  const dualRoute = activeLevel.number === 2;
+  singleRouteHudElement.hidden = dualRoute;
+  dualRouteHudElement.hidden = !dualRoute;
+  canvas.setAttribute("aria-label", dualRoute
+    ? "Fresco Alembic Level 2. Operate the independent Solar and Lunar feed and outlet valves to collect pure elixirs."
+    : "Fresco Alembic Level 1. Open Steam and Elixir to collect pure elixir; use the arrow keys and Enter to toggle valves. Valve noise attracts sentries patrolling the walkway.");
+  if (dualRoute) {
+    updateDualPurificationState();
+    updateDualRouteHud();
+  } else {
+    updatePurificationState();
+    const purificationPercent = Math.round(purificationState.progress * 100);
+    purificationProgressElement.value = purificationPercent;
+    purificationProgressElement.textContent = `${purificationPercent}%`;
+    purificationAmountElement.textContent = `${purificationPercent}% collected`;
+    purificationPurityElement.textContent = `${Math.round(purificationState.purity)}% purity`;
+    purificationTargetElement.textContent = `Target: ${PURIFICATION_RULES.targetLabel} · ${PURIFICATION_RULES.targetPurity}% · ${PURIFICATION_RULES.targetAmount.toFixed(2)} units`;
+    purificationHudElement.dataset.state = purificationState.status;
 
-  for (const flask of apparatus.flasks) {
-    const element = elixirTemperatureElement;
-    const chamber = apparatus.chambers.find((candidate) => candidate.side === flask.side);
-    element.textContent = `${flask.label} ${Math.round(flask.temperature)}°C`;
-    element.dataset.state = flask.temperature >= GAME_RULES.criticalFlaskTemperature
-      ? "critical"
-      : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
-    const fillPercent = getCapacityPercent(flask.amount, flask.capacity);
-    elixirFlaskLevelElement.value = fillPercent;
-    elixirFlaskLevelElement.textContent = `${fillPercent}%`;
-    elixirFlaskLevelReading.textContent = `${fillPercent}%`;
-    elixirCondenserLevelElement.textContent = `${getCapacityPercent(chamber.condensate, chamber.capacity)}%`;
-  }
+    for (const flask of apparatus.flasks) {
+      const chamber = apparatus.chambers.find((candidate) => candidate.side === flask.side);
+      elixirTemperatureElement.textContent = `${flask.label} ${Math.round(flask.temperature)}°C`;
+      elixirTemperatureElement.dataset.state = flask.temperature >= GAME_RULES.criticalFlaskTemperature
+        ? "critical"
+        : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+      const fillPercent = getCapacityPercent(flask.amount, flask.capacity);
+      elixirFlaskLevelElement.value = fillPercent;
+      elixirFlaskLevelElement.textContent = `${fillPercent}%`;
+      elixirFlaskLevelReading.textContent = `${fillPercent}%`;
+      elixirCondenserLevelElement.textContent = `${getCapacityPercent(chamber.condensate, chamber.capacity)}%`;
+    }
 
-  for (const [valveId, element] of [
-    ["steam", steamValveStatusElement],
-    [`${PURIFICATION_RULES.targetSide}-outlet`, elixirValveStatusElement],
-  ]) {
-    const valve = apparatus.valves.find((candidate) => candidate.id === valveId);
-    element.textContent = `${valve.label} · ${valve.open ? "OPEN" : "CLOSED"}`;
-    element.dataset.state = valve.open ? "open" : "closed";
+    for (const [valveId, element] of [
+      ["steam", steamValveStatusElement],
+      [`${PURIFICATION_RULES.targetSide}-outlet`, elixirValveStatusElement],
+    ]) {
+      const valve = apparatus.valves.find((candidate) => candidate.id === valveId);
+      element.textContent = `${valve.label} · ${valve.open ? "OPEN" : "CLOSED"}`;
+      element.dataset.state = valve.open ? "open" : "closed";
+    }
   }
 
   const warmFlask = apparatus.flasks.find(
@@ -715,11 +791,50 @@ function updateHud() {
   updateControlUI();
 }
 
+function updateDualRouteHud() {
+  for (const route of apparatus.routes) {
+    const elements = dualRouteHudElements[route.id];
+    const temperature = Math.round(route.flask.temperature);
+    const fillPercent = getCapacityPercent(route.flask.amount, route.flask.capacity);
+    const condenserPercent = getCapacityPercent(route.chamber.condensate, route.chamber.capacity);
+    const progressPercent = Math.round(route.progress * 100);
+    const temperatureState = temperature >= GAME_RULES.criticalFlaskTemperature
+      ? "critical"
+      : temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
+
+    elements.card.dataset.state = route.status;
+    elements.card.setAttribute("aria-label", `${route.label} route · ${route.status}`);
+    elements.inputLevel.textContent = `${getCapacityPercent(route.vesselLiquid, route.initialVesselLiquid)}%`;
+    elements.temperature.textContent = `${temperature}°C`;
+    elements.temperature.dataset.state = temperatureState;
+    elements.condenserLevel.textContent = `${condenserPercent}%`;
+    elements.flaskLevel.textContent = `${fillPercent}%`;
+    elements.purity.textContent = `${Math.round(route.purity)}%`;
+    elements.progress.value = progressPercent;
+    elements.progress.textContent = `${progressPercent}%`;
+
+    for (const [valve, element] of [
+      [route.feedValve, elements.feedValve],
+      [route.outletValve, elements.outletValve],
+    ]) {
+      element.textContent = `${valve.id.endsWith("feed") ? "Feed" : "Outlet"} · ${valve.open ? "OPEN" : "CLOSED"}`;
+      element.dataset.state = valve.open ? "open" : "closed";
+    }
+  }
+}
+
 function getObjectiveMessage() {
-  if (gameSession.status === "won") return "Objective complete · Pure elixir isolated.";
+  if (gameSession.status === "won") {
+    return activeLevel.number === 2
+      ? "Objective complete · Both pure elixirs isolated."
+      : "Objective complete · Pure elixir isolated.";
+  }
   if (gameSession.status === "lost") return "Objective failed · See the experiment result.";
   if (tutorialState.open) return `Guided challenge · Open Steam, then the ${PURIFICATION_RULES.targetLabel} outlet.`;
   if (gameSession.paused) return "Objective paused · Resume when ready.";
+  if (activeLevel.number === 2) {
+    return `Dual objective · Fill both flasks to ${LEVEL_TWO.objective.targetAmount.toFixed(2)} units at ${LEVEL_TWO.objective.targetPurity}% purity before the shared timer expires.`;
+  }
 
   const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
   const remaining = Math.max(0, PURIFICATION_RULES.targetAmount - targetFlask.amount);
@@ -745,6 +860,11 @@ function getCapacityPercent(amount, capacity) {
 }
 
 function updatePurificationState() {
+  if (activeLevel.number === 2) {
+    updateDualPurificationState();
+    return;
+  }
+
   const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
   const feed = apparatus.valves.find((valve) => valve.id === "steam");
   const targetOutlet = apparatus.valves.find((valve) => valve.id === `${PURIFICATION_RULES.targetSide}-outlet`);
@@ -772,6 +892,46 @@ function updatePurificationState() {
   } else {
     purificationState.status = "ready";
   }
+}
+
+function updateDualPurificationState() {
+  for (const route of apparatus.routes) {
+    const stream = purifyLiquid({
+      heat: route.heat,
+      feedOpen: route.feedValve.open,
+      targetOutletOpen: route.outletValve.open,
+    });
+    route.progress = Math.min(1, route.flask.amount / LEVEL_TWO.objective.targetAmount);
+    route.purity = route.flask.amount > 0
+      ? route.flask.purity
+      : route.feedValve.open && route.outletValve.open ? stream.purity : 0;
+    route.status = route.flask.amount >= LEVEL_TWO.objective.targetAmount
+      && route.flask.purity >= LEVEL_TWO.objective.targetPurity
+      ? "complete"
+      : route.feedValve.open && route.outletValve.open
+        ? route.purity >= LEVEL_TWO.objective.targetPurity ? "isolating" : "warming"
+        : route.flask.amount > 0 ? "collecting" : "ready";
+  }
+
+  purificationState.progress = apparatus.routes.reduce(
+    (total, route) => total + route.progress,
+    0,
+  ) / apparatus.routes.length;
+  purificationState.purity = apparatus.routes.reduce(
+    (total, route) => total + route.purity,
+    0,
+  ) / apparatus.routes.length;
+  purificationState.status = gameSession.status === "won"
+    ? "complete"
+    : apparatus.routes.every((route) => route.status === "complete")
+      ? "complete"
+      : apparatus.routes.some((route) => route.status === "isolating")
+        ? "isolating"
+        : apparatus.routes.some((route) => route.status === "warming")
+          ? "warming"
+          : apparatus.routes.some((route) => route.status === "collecting")
+            ? "collecting"
+            : "ready";
 }
 
 function purifyLiquid({ heat, feedOpen, targetOutletOpen }) {
@@ -820,10 +980,16 @@ function triggerPurificationSuccess() {
   if (gameSession.status === "won" || gameSession.status === "lost") return;
 
   gameSession.status = "won";
-  progressionState.level2Unlocked = true;
+  if (activeLevel.number === 1) {
+    progressionState.level2Unlocked = true;
+  } else {
+    progressionState.level2Complete = true;
+  }
   for (const valve of apparatus.valves) valve.open = false;
   for (const pipe of apparatus.pipes) pipe.flowing = false;
-  statusElement.textContent = `Pure elixir isolated · ${Math.round(purificationState.purity)}% purity`;
+  statusElement.textContent = activeLevel.number === 1
+    ? `Pure elixir isolated · ${Math.round(purificationState.purity)}% purity`
+    : `Both lanes complete · ${Math.round(purificationState.purity)}% average purity`;
   statusElement.dataset.state = "success";
   canvas.style.cursor = "default";
   updateHud();
@@ -832,21 +998,30 @@ function triggerPurificationSuccess() {
 
 function showResults() {
   const victory = gameSession.status === "won";
+  const levelLabel = `Level ${activeLevel.number}`;
   resultsPanelElement.dataset.state = victory ? "victory" : "failure";
   resultsEyebrowElement.textContent = victory ? "Experiment complete" : "Experiment ended";
-  resultsTitleElement.textContent = victory ? "Level 1 complete" : "Experiment failed";
+  resultsTitleElement.textContent = victory ? `${levelLabel} complete` : "Experiment failed";
   resultsSummaryElement.textContent = victory
-    ? "Pure elixir isolated. Your Level 1 challenge is complete."
+    ? activeLevel.number === 1
+      ? "Pure elixir isolated. Your Level 1 challenge is complete."
+      : "Both pure elixirs isolated. Your Level 2 challenge is complete."
     : gameSession.resultReason;
   resultsPurityElement.textContent = `${Math.round(purificationState.purity)}%`;
   resultsElapsedElement.textContent = formatElapsedTime(gameSession.elapsedSeconds);
   resultsProgressionElement.hidden = !progressionState.level2Unlocked;
   resultsProgressionElement.textContent = progressionState.level2Unlocked
-    ? "Level 2 unlocked · Its challenge is coming soon."
+    ? activeLevel.number === 1
+      ? "Level 2 unlocked · Twin Distillation is ready."
+      : progressionState.level2Complete
+        ? "Both Level 2 routes complete."
+        : "Level 2 is unlocked · Retry to attempt both lanes again."
     : "";
   retryButton.hidden = victory;
   restartButton.hidden = !victory;
-  continueButton.hidden = !progressionState.level2Unlocked;
+  retryButton.textContent = `Retry ${levelLabel}`;
+  restartButton.textContent = `Restart ${levelLabel}`;
+  continueButton.hidden = !(victory && activeLevel.number === 1 && progressionState.level2Unlocked);
   resultsPanelElement.hidden = false;
 
   const firstButton = resultsPanelElement.querySelector("button:not([hidden]):not(:disabled)");
@@ -854,8 +1029,169 @@ function showResults() {
 }
 
 function continueToLevelTwo() {
-  if (!progressionState.level2Unlocked) return;
-  resultsProgressionElement.textContent = "Level 2 is unlocked, but not playable yet; it remains incomplete.";
+  if (!progressionState.level2Unlocked || activeLevel.number !== 1) return;
+  activeLevel = LEVEL_TWO;
+  restartLevelTwo();
+}
+
+function restartCurrentLevel() {
+  if (activeLevel.number === 2) {
+    restartLevelTwo();
+  } else {
+    restartLevelOne();
+  }
+}
+
+function configureLevelTwoNetwork() {
+  const routes = LEVEL_TWO.routes.map((definition) => {
+    const vessel = {
+      id: `${definition.id}-vessel`,
+      x: definition.x,
+      y: 0.61,
+      radiusX: 0.052,
+      radiusY: 0.081,
+    };
+    const feedValve = {
+      id: `${definition.id}-feed`,
+      label: `${definition.label} FEED`,
+      x: definition.x,
+      y: 0.355,
+      open: false,
+      angle: 0,
+    };
+    const outletValve = {
+      id: `${definition.id}-outlet`,
+      label: `${definition.label} OUTLET`,
+      x: definition.x,
+      y: 0.65,
+      open: false,
+      angle: 0,
+    };
+    const chamber = {
+      id: `${definition.id}-condenser`,
+      label: `${definition.label} CONDENSER`,
+      x: definition.x,
+      y: 0.48,
+      width: 0.078,
+      height: 0.15,
+      side: definition.id,
+      condensate: 0,
+      capacity: 0.4,
+      purity: 0,
+      liquidType: "empty",
+      steamFlow: 0,
+    };
+    const flask = {
+      id: `${definition.id}-flask`,
+      label: definition.label,
+      x: definition.x,
+      y: 0.77,
+      side: definition.id,
+      amount: 0,
+      capacity: 0.62,
+      temperature: GAME_RULES.ambientTemperature,
+      warning: false,
+      purity: 0,
+      liquidType: "empty",
+    };
+    const pipes = [
+      {
+        id: `${definition.id}-steam-riser`,
+        kind: "feed",
+        valveId: feedValve.id,
+        points: [[definition.x, 0.52], [definition.x, 0.355]],
+        speed: 0.32,
+        phase: 0,
+        flowing: false,
+      },
+      {
+        id: `${definition.id}-steam-header`,
+        kind: "feed",
+        valveId: feedValve.id,
+        points: [[definition.x, 0.355], [definition.x, 0.405]],
+        speed: 0.24,
+        phase: 0.32,
+        flowing: false,
+      },
+      {
+        id: `${definition.id}-drain`,
+        kind: "drain",
+        side: definition.id,
+        valveId: outletValve.id,
+        points: [[definition.x, 0.555], [definition.x, 0.605], [definition.x, 0.65], [definition.x, 0.69]],
+        speed: 0.3,
+        phase: 0.12,
+        flowing: false,
+      },
+    ];
+
+    return {
+      id: definition.id,
+      label: definition.label,
+      vessel,
+      feedValve,
+      outletValve,
+      chamber,
+      flask,
+      pipes,
+      initialVesselLiquid: LEVEL_TWO.initialState.vesselLiquid,
+      vesselLiquid: LEVEL_TWO.initialState.vesselLiquid,
+      heat: LEVEL_TWO.initialState.heat,
+      steamFlow: 0,
+      purity: 0,
+      progress: 0,
+      status: "ready",
+    };
+  });
+
+  apparatus.routes = routes;
+  apparatus.chambers = routes.map((route) => route.chamber);
+  apparatus.flasks = routes.map((route) => route.flask);
+  apparatus.valves = routes.flatMap((route) => [route.feedValve, route.outletValve]);
+  apparatus.pipes = routes.flatMap((route) => route.pipes);
+  apparatus.vesselLiquid = 0;
+  apparatus.heat = 0;
+  apparatus.steamFlow = 0;
+  apparatus.hoveredValveId = null;
+}
+
+function restartLevelTwo() {
+  configureLevelTwoNetwork();
+
+  gameSession.status = "ready";
+  gameSession.started = false;
+  gameSession.paused = false;
+  gameSession.plasterRemaining = GAME_RULES.plasterDryingSeconds;
+  gameSession.elapsedSeconds = 0;
+  gameSession.lastHudSecond = null;
+  gameSession.hudRefreshElapsed = 0;
+  gameSession.resultReason = "";
+
+  gameState.status = "ready";
+  gameState.elapsed = 0;
+  gameState.frame = 0;
+  gameState.pulse = 0;
+  gameState.pointer.x = null;
+  gameState.pointer.y = null;
+  gameState.lastFrameTime = null;
+
+  purificationState.progress = 0;
+  purificationState.purity = 0;
+  purificationState.status = "ready";
+  tutorialState.open = false;
+  tutorialState.wasPaused = false;
+  resetSentries();
+
+  resultsPanelElement.hidden = true;
+  pausePanel.hidden = true;
+  tutorialPanel.hidden = true;
+  canvas.style.cursor = "default";
+  statusElement.dataset.state = "ready";
+  statusElement.textContent = getApparatusStatus();
+  updateControlUI();
+  updateHud();
+  renderGame();
+  canvas.focus({ preventScroll: true });
 }
 
 function formatElapsedTime(seconds) {
@@ -979,6 +1315,11 @@ function updateGame(deltaTime) {
 }
 
 function updateApparatus(deltaTime) {
+  if (activeLevel.number === 2) {
+    updateDualApparatus(deltaTime);
+    return;
+  }
+
   const feed = apparatus.valves.find((valve) => valve.id === "steam");
   const targetOutlet = apparatus.valves.find((valve) => valve.id === `${PURIFICATION_RULES.targetSide}-outlet`);
   const targetChamber = apparatus.chambers.find((chamber) => chamber.side === PURIFICATION_RULES.targetSide);
@@ -1070,6 +1411,100 @@ function updateApparatus(deltaTime) {
     if (pipe.flowing) {
       pipe.phase = (pipe.phase + deltaTime * pipe.speed) % 1;
     }
+  }
+}
+
+function updateDualApparatus(deltaTime) {
+  for (const route of apparatus.routes) {
+    const feed = route.feedValve;
+    const outlet = route.outletValve;
+    const chamber = route.chamber;
+    const flask = route.flask;
+    route.heat = Math.max(0, Math.min(1, route.heat + (feed.open ? 0.16 : -0.06) * deltaTime));
+
+    for (const valve of [feed, outlet]) {
+      const targetAngle = valve.open ? Math.PI / 4 : 0;
+      valve.angle += (targetAngle - valve.angle) * Math.min(1, deltaTime * 9);
+    }
+
+    const condensation = purifyLiquid({
+      heat: route.heat,
+      feedOpen: feed.open,
+      targetOutletOpen: outlet.open,
+    });
+    const routeComplete = flask.amount >= LEVEL_TWO.objective.targetAmount
+      && flask.purity >= LEVEL_TWO.objective.targetPurity;
+    const canReceiveSteam = !routeComplete
+      && (chamber.condensate < chamber.capacity
+        || (outlet.open && flask.amount < flask.capacity));
+    const steamRate = feed.open && outlet.open && condensation.type === "pure"
+      && canReceiveSteam && route.vesselLiquid > 0
+      ? Math.max(0, route.heat - 0.18) * 0.08
+      : 0;
+    const steamProduced = Math.min(route.vesselLiquid, steamRate * deltaTime);
+    route.vesselLiquid = Math.max(0, route.vesselLiquid - steamProduced);
+    route.steamFlow = deltaTime > 0 ? steamProduced / deltaTime : 0;
+    chamber.steamFlow = route.steamFlow;
+
+    if (steamProduced > 0) {
+      addLiquid(chamber, steamProduced * 0.86, condensation.purity);
+    }
+
+    const canTransfer = chamber.liquidType === "pure"
+      && chamber.purity >= LEVEL_TWO.objective.targetPurity;
+    let transferred = 0;
+    if (!routeComplete && outlet.open && canTransfer && flask.amount < flask.capacity) {
+      const thermalEfficiency = Math.max(
+        0.45,
+        1 - Math.max(0, flask.temperature - GAME_RULES.safeFlaskTemperature) * 0.012,
+      );
+      transferred = Math.min(
+        chamber.condensate,
+        deltaTime * (0.09 + route.heat * 0.035) * thermalEfficiency,
+        flask.capacity - flask.amount,
+        LEVEL_TWO.objective.targetAmount - flask.amount,
+      );
+      const transferredPurity = chamber.purity;
+      chamber.condensate -= transferred;
+      if (chamber.condensate <= 0.000001) {
+        chamber.condensate = 0;
+        chamber.purity = 0;
+        chamber.liquidType = "empty";
+      }
+      addLiquid(flask, transferred, transferredPurity);
+    }
+
+    const wasWarning = flask.warning;
+    const heatGain = transferred * GAME_RULES.heatPerLiquidUnit;
+    const heatLoss = Math.max(0, flask.temperature - GAME_RULES.ambientTemperature)
+      * GAME_RULES.flaskCoolingRate * deltaTime;
+    flask.temperature = Math.max(
+      GAME_RULES.ambientTemperature,
+      Math.min(120, flask.temperature + heatGain - heatLoss),
+    );
+    flask.warning = flask.temperature >= GAME_RULES.warningFlaskTemperature;
+    if (!wasWarning && flask.warning) {
+      statusElement.textContent = `Warning · ${flask.label} collection flask is overheating`;
+    }
+
+    for (const pipe of route.pipes) {
+      if (pipe.kind === "feed") {
+        pipe.flowing = feed.open && route.steamFlow > 0;
+      } else {
+        const targetLineReady = chamber.liquidType === "pure"
+          && chamber.purity >= LEVEL_TWO.objective.targetPurity;
+        pipe.flowing = outlet.open && targetLineReady
+          && chamber.condensate > 0 && flask.amount < flask.capacity;
+      }
+      if (pipe.flowing) {
+        pipe.phase = (pipe.phase + deltaTime * pipe.speed) % 1;
+      }
+    }
+  }
+
+  updateDualPurificationState();
+  if (apparatus.routes.every((route) => route.status === "complete")) {
+    triggerPurificationSuccess();
   }
 }
 
@@ -1717,8 +2152,15 @@ function drawApparatus(width, height, elapsed, pulse) {
   for (const flask of apparatus.flasks) {
     drawCollectionFlask(flask, width, height);
   }
-  drawHeatingVessel(width, height, elapsed, pulse);
-  drawHeatGauge(width, height);
+  if (activeLevel.number === 2) {
+    for (const route of apparatus.routes) {
+      drawHeatingVessel(width, height, elapsed, pulse, route.vessel, route.heat, route.vesselLiquid);
+      drawHeatGauge(width, height, route);
+    }
+  } else {
+    drawHeatingVessel(width, height, elapsed, pulse);
+    drawHeatGauge(width, height);
+  }
 
   for (const valve of apparatus.valves) {
     drawValve(valve, width, height);
@@ -1818,6 +2260,7 @@ function drawCondenser(chamber, width, height, elapsed) {
   const halfHeight = chamberHeight / 2;
   const condensateLevel = chamber.condensate / chamber.capacity;
   const liquidDepth = chamberHeight * 0.68 * condensateLevel;
+  const steamFlow = chamber.steamFlow === undefined ? apparatus.steamFlow : chamber.steamFlow;
 
   context.save();
   context.fillStyle = "rgb(15 17 15 / 36%)";
@@ -1853,8 +2296,8 @@ function drawCondenser(chamber, width, height, elapsed) {
     context.beginPath();
     context.arc(x + drift, bubbleY, Math.max(1.3, chamberWidth * 0.018), 0, Math.PI * 2);
     context.fillStyle = chamber.liquidType === "impure"
-      ? `rgb(239 194 127 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`
-      : `rgb(215 236 213 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`;
+      ? `rgb(239 194 127 / ${steamFlow > 0 ? 0.5 : 0.18})`
+      : `rgb(215 236 213 / ${steamFlow > 0 ? 0.5 : 0.18})`;
     context.fill();
   }
   context.restore();
@@ -1948,14 +2391,20 @@ function drawCollectionFlask(flask, width, height) {
   context.restore();
 }
 
-function drawHeatingVessel(width, height, elapsed, pulse) {
-  const vessel = apparatus.vessel;
+function drawHeatingVessel(
+  width,
+  height,
+  elapsed,
+  pulse,
+  vessel = apparatus.vessel,
+  heat = apparatus.heat,
+  vesselLiquid = apparatus.vesselLiquid,
+) {
   const x = vessel.x * width;
   const y = vessel.y * height + Math.sin(elapsed * 0.7) * height * 0.003;
   const radiusX = vessel.radiusX * width;
   const radiusY = vessel.radiusY * height;
   const neckWidth = radiusX * 0.42;
-  const heat = apparatus.heat;
 
   context.save();
   const halo = context.createRadialGradient(x, y, radiusY * 0.2, x, y, radiusY * (1.7 + pulse * 0.2));
@@ -1969,7 +2418,7 @@ function drawHeatingVessel(width, height, elapsed, pulse) {
   context.fill();
   context.save();
   context.clip();
-  const liquidTop = y + radiusY * (0.95 - apparatus.vesselLiquid * 0.68);
+  const liquidTop = y + radiusY * (0.95 - vesselLiquid * 0.68);
   const liquid = context.createLinearGradient(0, liquidTop, 0, y + radiusY);
   liquid.addColorStop(0, `rgb(222 164 83 / ${0.32 + heat * 0.25})`);
   liquid.addColorStop(1, "rgb(104 113 69 / 72%)");
@@ -2069,10 +2518,15 @@ function drawMosaicBand(centerX, centerY, bandWidth, bandHeight, variation) {
   context.strokeRect(left, centerY - bandHeight / 2, bandWidth, bandHeight);
 }
 
-function drawHeatGauge(width, height) {
-  const x = width * 0.574;
-  const top = height * 0.548;
+function drawHeatGauge(width, height, route = null) {
+  const x = route
+    ? (route.vessel.x + route.vessel.radiusX + 0.02) * width
+    : width * 0.574;
+  const top = route
+    ? (route.vessel.y - route.vessel.radiusY * 0.55) * height
+    : height * 0.548;
   const gaugeHeight = height * 0.105;
+  const heat = route ? route.heat : apparatus.heat;
 
   context.save();
   context.fillStyle = "rgb(36 29 22 / 78%)";
@@ -2080,7 +2534,7 @@ function drawHeatGauge(width, height) {
   context.fillStyle = "#d9c498";
   context.fillRect(x - 1, top, 2, gaugeHeight);
   context.fillStyle = "#c8794c";
-  context.fillRect(x - 1, top + gaugeHeight * (1 - apparatus.heat), 2, gaugeHeight * apparatus.heat);
+  context.fillRect(x - 1, top + gaugeHeight * (1 - heat), 2, gaugeHeight * heat);
   context.strokeStyle = "rgb(235 207 159 / 80%)";
   context.strokeRect(x - 4, top - 4, 8, gaugeHeight + 8);
   context.restore();

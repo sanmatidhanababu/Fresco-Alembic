@@ -35,36 +35,80 @@
             </div>
             <span id="level-indicator" class="hud-level">Level 1 · The First Distillation</span>
           </div>
-          <div class="hud-temperatures" aria-label="Elixir flask temperature">
-            <span id="elixir-temperature" class="temperature-reading">Elixir 22°C</span>
-          </div>
-          <div class="hud-liquid-levels" aria-label="Elixir flask and condenser liquid levels">
-            <div class="hud-liquid-card">
-              <div class="hud-liquid-heading">
-                <span>Elixir flask</span>
-                <strong id="elixir-flask-level">0%</strong>
+          <div id="single-route-hud">
+            <div class="hud-temperatures" aria-label="Elixir flask temperature">
+              <span id="elixir-temperature" class="temperature-reading">Elixir 22°C</span>
+            </div>
+            <div class="hud-liquid-levels" aria-label="Elixir flask and condenser liquid levels">
+              <div class="hud-liquid-card">
+                <div class="hud-liquid-heading">
+                  <span>Elixir flask</span>
+                  <strong id="elixir-flask-level">0%</strong>
+                </div>
+                <progress id="elixir-flask-fill" value="0" max="100" aria-label="Elixir flask fill level">0%</progress>
+                <span class="hud-condenser-reading">Condenser <strong id="elixir-condenser-level">0%</strong></span>
               </div>
-              <progress id="elixir-flask-fill" value="0" max="100" aria-label="Elixir flask fill level">0%</progress>
-              <span class="hud-condenser-reading">Condenser <strong id="elixir-condenser-level">0%</strong></span>
+            </div>
+            <div class="hud-valves" aria-label="Current valve states">
+              <span id="steam-valve-status" class="valve-indicator" data-state="closed">Steam feed · CLOSED</span>
+              <span id="elixir-valve-status" class="valve-indicator" data-state="closed">Elixir outlet · CLOSED</span>
+            </div>
+            <div id="purification-hud" class="hud-purification" data-state="ready" aria-label="Elixir purification">
+              <div class="hud-purification-heading">
+                <span class="hud-label">Elixir</span>
+                <strong id="purification-purity">0% purity</strong>
+              </div>
+              <progress id="purification-progress" value="0" max="100" aria-label="Elixir collection goal">0%</progress>
+              <span id="purification-amount" class="hud-purification-amount">0% collected</span>
+              <span id="purification-target" class="hud-purification-target">Target: Elixir · 95% · 0.12 units</span>
             </div>
           </div>
-          <div class="hud-valves" aria-label="Current valve states">
-            <span id="steam-valve-status" class="valve-indicator" data-state="closed">Steam feed · CLOSED</span>
-            <span id="elixir-valve-status" class="valve-indicator" data-state="closed">Elixir outlet · CLOSED</span>
+          <div id="dual-route-hud" class="dual-route-hud" aria-label="Dual purification route status" hidden>
+            <article id="solar-route-card" class="dual-route-card" data-state="ready" aria-label="Solar route">
+              <div class="dual-route-heading">
+                <strong>SOLAR LANE</strong>
+                <span>Input <b id="solar-input-level">100%</b></span>
+              </div>
+              <span id="solar-temperature" class="dual-route-temperature">22°C</span>
+              <div class="dual-route-readings">
+                <span>Condenser <strong id="solar-condenser-level">0%</strong></span>
+                <span>Flask <strong id="solar-flask-level">0%</strong></span>
+              </div>
+              <div class="dual-route-purity">
+                <span>Purity</span>
+                <strong id="solar-purity">0%</strong>
+              </div>
+              <progress id="solar-progress" value="0" max="100" aria-label="Solar flask collection progress">0%</progress>
+              <div class="dual-route-valves">
+                <span id="solar-feed-status" class="valve-indicator" data-state="closed">Feed · CLOSED</span>
+                <span id="solar-outlet-status" class="valve-indicator" data-state="closed">Outlet · CLOSED</span>
+              </div>
+            </article>
+            <article id="lunar-route-card" class="dual-route-card" data-state="ready" aria-label="Lunar route">
+              <div class="dual-route-heading">
+                <strong>LUNAR LANE</strong>
+                <span>Input <b id="lunar-input-level">100%</b></span>
+              </div>
+              <span id="lunar-temperature" class="dual-route-temperature">22°C</span>
+              <div class="dual-route-readings">
+                <span>Condenser <strong id="lunar-condenser-level">0%</strong></span>
+                <span>Flask <strong id="lunar-flask-level">0%</strong></span>
+              </div>
+              <div class="dual-route-purity">
+                <span>Purity</span>
+                <strong id="lunar-purity">0%</strong>
+              </div>
+              <progress id="lunar-progress" value="0" max="100" aria-label="Lunar flask collection progress">0%</progress>
+              <div class="dual-route-valves">
+                <span id="lunar-feed-status" class="valve-indicator" data-state="closed">Feed · CLOSED</span>
+                <span id="lunar-outlet-status" class="valve-indicator" data-state="closed">Outlet · CLOSED</span>
+              </div>
+            </article>
           </div>
           <p id="sentry-awareness" class="hud-sentry-status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
             Sentries · 2 idle
           </p>
           <p id="overheating-warning" class="hud-overheating-warning" role="status" aria-live="polite" hidden></p>
-          <div id="purification-hud" class="hud-purification" data-state="ready" aria-label="Elixir purification">
-            <div class="hud-purification-heading">
-              <span class="hud-label">Elixir</span>
-              <strong id="purification-purity">0% purity</strong>
-            </div>
-            <progress id="purification-progress" value="0" max="100" aria-label="Elixir collection goal">0%</progress>
-            <span id="purification-amount" class="hud-purification-amount">0% collected</span>
-            <span id="purification-target" class="hud-purification-target">Target: Elixir · 95% · 0.12 units</span>
-          </div>
           <p id="current-objective" class="hud-objective">Guided challenge · Open Steam, then the Elixir outlet.</p>
         </aside>
         <p id="game-status" class="game-status" role="status" aria-live="polite">
