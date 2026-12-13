@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111613">
+    <meta name="description" content="A quiet alchemy-inspired canvas game about discovery and transformation.">
+    <title>Fresco Alembic</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <p class="eyebrow">A study in transformation</p>
+        <h1>Fresco Alembic</h1>
+      </header>
+
+      <section class="game-container" aria-label="Fresco Alembic game">
+        <canvas
+          id="fresco-canvas"
+          class="game-canvas"
+          role="img"
+          aria-label="An animated glass alembic in a quiet, candlelit studio"
+        >
+          Your browser does not support the HTML canvas element.
+        </canvas>
+        <p id="game-status" class="game-status" role="status" aria-live="polite">
+          Preparing the studio...
+        </p>
+      </section>
+
+      <footer class="game-footer">
+        <span>THE WORKSHOP</span>
+        <span class="footer-divider" aria-hidden="true"></span>
+        <span>EST. IN WONDER</span>
+      </footer>
+    </main>
+    <noscript>This game needs JavaScript enabled to bring the studio to life.</noscript>
+  </body>
+</html>

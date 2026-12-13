@@ -1,0 +1,133 @@
+:root {
+  color-scheme: dark;
+  font-family: Georgia, "Times New Roman", serif;
+  background: #111613;
+  color: #efe7d4;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgb(44 62 49 / 30%), transparent 58%),
+    #111613;
+}
+
+.game-shell {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(1.5rem, 5vh, 3.75rem) 1.25rem 1.5rem;
+}
+
+.game-header {
+  z-index: 1;
+  text-align: center;
+}
+
+.eyebrow,
+.game-footer {
+  color: #a9a58f;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.66rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  margin: 0 0 0.8rem;
+}
+
+h1 {
+  margin: 0;
+  color: #f0e5ca;
+  font-size: clamp(2.1rem, 5vw, 3.7rem);
+  font-weight: 400;
+  letter-spacing: 0.035em;
+}
+
+.game-container {
+  position: relative;
+  display: grid;
+  width: min(100%, 1040px);
+  height: min(68vh, 620px);
+  min-height: 300px;
+  place-items: center;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid rgb(201 183 139 / 13%);
+  border-radius: 2px;
+  background: #151c17;
+  touch-action: manipulation;
+}
+
+.game-status {
+  position: absolute;
+  bottom: clamp(1.25rem, 5vh, 3rem);
+  left: 50%;
+  margin: 0;
+  color: #c3b994;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-align: center;
+  text-transform: uppercase;
+  transform: translateX(-50%);
+}
+
+.game-status[data-state="error"] {
+  width: min(90%, 32rem);
+  color: #f0b2a1;
+  letter-spacing: 0.04em;
+  line-height: 1.6;
+  text-transform: none;
+}
+
+.game-footer {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.58rem;
+}
+
+.footer-divider {
+  width: 2rem;
+  height: 1px;
+  background: #666b56;
+}
+
+noscript {
+  display: block;
+  padding: 1rem;
+  color: #f0b2a1;
+  font-family: "Segoe UI", Arial, sans-serif;
+  text-align: center;
+}
+
+@media (max-height: 560px) {
+  .game-shell {
+    min-height: 560px;
+    padding-top: 1.25rem;
+  }
+
+  .game-container {
+    height: 330px;
+  }
+}
