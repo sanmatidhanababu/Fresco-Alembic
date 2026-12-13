@@ -22,7 +22,7 @@
           class="game-canvas"
           role="application"
           tabindex="0"
-          aria-label="Interactive Fresco Alembic apparatus. Use the arrow keys to select a valve and Enter to toggle it."
+          aria-label="Interactive Fresco Alembic apparatus. Open Steam and West only to isolate pure elixir; use the arrow keys and Enter to toggle valves."
         >
           Your browser does not support the HTML canvas element.
         </canvas>
@@ -35,6 +35,16 @@
           <div class="hud-temperatures" aria-label="Collection flask temperatures">
             <span id="west-temperature" class="temperature-reading">West 22°C</span>
             <span id="east-temperature" class="temperature-reading">East 22°C</span>
+          </div>
+          <div id="purification-hud" class="hud-purification" data-state="ready" aria-label="West elixir purification">
+            <div class="hud-purification-heading">
+              <span class="hud-label">West elixir</span>
+              <strong id="purification-purity">0% purity</strong>
+            </div>
+            <progress id="purification-progress" value="0" max="100" aria-label="West flask collection goal">0%</progress>
+            <span id="purification-amount" class="hud-purification-amount">0% collected</span>
+            <span id="purification-target" class="hud-purification-target">Target: West · 95% · 0.12 units</span>
+            <span class="hud-purification-hint">Steam + West open · East closed</span>
           </div>
         </aside>
         <p id="game-status" class="game-status" role="status" aria-live="polite">

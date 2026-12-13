@@ -141,6 +141,75 @@ h1 {
   font-weight: 700;
 }
 
+.hud-purification {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.45rem;
+}
+
+.hud-purification-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.hud-purification-heading strong {
+  color: #e7dfc7;
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-purification progress {
+  display: block;
+  width: min(100%, 15rem);
+  height: 0.38rem;
+  border: 0;
+  border-radius: 2px;
+  background: #34372d;
+  accent-color: #9ac9a5;
+}
+
+.hud-purification progress::-webkit-progress-bar {
+  border-radius: 2px;
+  background: #34372d;
+}
+
+.hud-purification progress::-webkit-progress-value {
+  border-radius: 2px;
+  background: #9ac9a5;
+}
+
+.hud-purification[data-state="rejected"] .hud-purification-heading strong,
+.hud-purification[data-state="rejected"] .hud-purification-amount {
+  color: #f2ad68;
+}
+
+.hud-purification[data-state="complete"] .hud-purification-heading strong,
+.hud-purification[data-state="complete"] .hud-purification-amount {
+  color: #a5d6a9;
+}
+
+.hud-purification[data-state="complete"] progress {
+  accent-color: #a5d6a9;
+}
+
+.hud-purification[data-state="complete"] progress::-webkit-progress-value {
+  background: #a5d6a9;
+}
+
+.hud-purification-amount,
+.hud-purification-target,
+.hud-purification-hint {
+  color: #a9a58f;
+  font-size: 0.58rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-purification-hint {
+  color: #c3b994;
+}
+
 .game-status {
   position: absolute;
   bottom: clamp(1.25rem, 5vh, 3rem);
@@ -206,6 +275,11 @@ h1 {
   letter-spacing: 0.04em;
   line-height: 1.6;
   text-transform: none;
+}
+
+.game-status[data-state="success"] {
+  color: #b7dbad;
+  letter-spacing: 0.08em;
 }
 
 .game-footer {

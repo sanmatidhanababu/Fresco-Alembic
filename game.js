@@ -10,6 +10,15 @@ const GAME_RULES = {
   plasterDryingSeconds: 180,
 };
 
+const PURIFICATION_RULES = {
+  targetSide: "west",
+  wasteSide: "east",
+  targetPurity: 95,
+  targetAmount: 0.12,
+  basePurity: 90,
+  invalidPurity: 35,
+};
+
 const gameState = {
   status: "loading",
   elapsed: 0,
@@ -25,12 +34,12 @@ const gameState = {
 const apparatus = {
   vessel: { id: "heating-vessel", x: 0.5, y: 0.61, radiusX: 0.066, radiusY: 0.098 },
   chambers: [
-    { id: "west-condenser", label: "WEST CONDENSER", x: 0.36, y: 0.5, width: 0.09, height: 0.18, side: "west", condensate: 0, capacity: 0.44 },
-    { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east", condensate: 0, capacity: 0.44 },
+    { id: "west-condenser", label: "WEST CONDENSER", x: 0.36, y: 0.5, width: 0.09, height: 0.18, side: "west", condensate: 0, capacity: 0.44, purity: 0, liquidType: "empty" },
+    { id: "east-condenser", label: "EAST CONDENSER", x: 0.64, y: 0.5, width: 0.09, height: 0.18, side: "east", condensate: 0, capacity: 0.44, purity: 0, liquidType: "empty" },
   ],
   flasks: [
-    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", amount: 0.025, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false },
-    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", amount: 0.025, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false },
+    { id: "west-flask", label: "WEST", x: 0.36, y: 0.77, side: "west", amount: 0, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false, purity: 0, liquidType: "empty" },
+    { id: "east-flask", label: "EAST", x: 0.64, y: 0.77, side: "east", amount: 0, capacity: 0.62, temperature: GAME_RULES.ambientTemperature, warning: false, purity: 0, liquidType: "empty" },
   ],
   pipes: [
     { id: "steam-riser", kind: "feed", valveId: "steam", points: [[0.5, 0.455], [0.5, 0.355]], speed: 0.32, phase: 0, flowing: false },
@@ -58,6 +67,12 @@ const gameSession = {
   hudRefreshElapsed: 0,
 };
 
+const purificationState = {
+  progress: 0,
+  purity: 0,
+  status: "ready",
+};
+
 let canvas;
 let context;
 let statusElement;
@@ -65,6 +80,11 @@ let plasterTimerElement;
 let gamePhaseElement;
 let westTemperatureElement;
 let eastTemperatureElement;
+let purificationHudElement;
+let purificationProgressElement;
+let purificationAmountElement;
+let purificationPurityElement;
+let purificationTargetElement;
 let gameOverElement;
 let gameOverReasonElement;
 let resizeObserver;
@@ -76,11 +96,19 @@ function initializeGame() {
   gamePhaseElement = document.getElementById("game-phase");
   westTemperatureElement = document.getElementById("west-temperature");
   eastTemperatureElement = document.getElementById("east-temperature");
+  purificationHudElement = document.getElementById("purification-hud");
+  purificationProgressElement = document.getElementById("purification-progress");
+  purificationAmountElement = document.getElementById("purification-amount");
+  purificationPurityElement = document.getElementById("purification-purity");
+  purificationTargetElement = document.getElementById("purification-target");
   gameOverElement = document.getElementById("game-over");
   gameOverReasonElement = document.getElementById("game-over-reason");
 
   if (!canvas || !statusElement || !plasterTimerElement || !gamePhaseElement
-    || !westTemperatureElement || !eastTemperatureElement || !gameOverElement || !gameOverReasonElement) {
+    || !westTemperatureElement || !eastTemperatureElement || !purificationHudElement
+    || !purificationProgressElement || !purificationAmountElement || !purificationPurityElement
+    || !purificationTargetElement
+    || !gameOverElement || !gameOverReasonElement) {
     throw new Error("A required game, HUD, or status element is missing.");
   }
 
@@ -125,6 +153,7 @@ function resizeCanvas() {
 }
 
 function handleInput(event) {
+  if (gameSession.status === "lost" || gameSession.status === "won") return;
   if (event.type === "keydown") {
     handleKeyboardInput(event);
     return;
@@ -161,7 +190,7 @@ function handleInput(event) {
 }
 
 function handleKeyboardInput(event) {
-  if (gameSession.status === "lost") return;
+  if (gameSession.status === "lost" || gameSession.status === "won") return;
 
   const currentIndex = apparatus.valves.findIndex((valve) => valve.id === apparatus.hoveredValveId);
   let nextIndex = currentIndex < 0 ? 0 : currentIndex;
@@ -213,7 +242,27 @@ function getApparatusStatus() {
   const east = apparatus.valves.find((valve) => valve.id === "east-outlet");
   const warmFlask = apparatus.flasks.find((flask) => flask.temperature >= GAME_RULES.warningFlaskTemperature);
 
+  if (gameSession.status === "won") {
+    return `Pure elixir isolated · ${PURIFICATION_RULES.targetSide} flask · ${Math.round(purificationState.purity)}% purity`;
+  }
+  if (gameSession.status === "lost") {
+    return `Experiment lost · ${gameOverReasonElement.textContent}`;
+  }
   if (warmFlask) return `Warning · ${warmFlask.label} flask at ${Math.round(warmFlask.temperature)}°C`;
+  if (feed.open && (!west.open || east.open)) {
+    return "Impure fraction rejected · open Steam and West only; keep East closed";
+  }
+  if (feed.open && west.open && !east.open) {
+    const stream = purifyLiquid({
+      heat: apparatus.heat,
+      feedOpen: feed.open,
+      targetOutletOpen: west.open,
+      otherOutletOpen: east.open,
+    });
+    return stream.type === "pure"
+      ? `Isolating West elixir · ${stream.purity}% condensation purity`
+      : `Heating for pure fraction · ${stream.purity}% condensation purity`;
+  }
   if (!feed.open && !west.open && !east.open) return "Apparatus idle · click a valve to begin";
   if (!feed.open) {
     const openOutlets = [west, east].filter((valve) => valve.open);
@@ -243,9 +292,16 @@ function updateHud() {
   plasterTimerElement.textContent = formatTime(gameSession.plasterRemaining);
   gamePhaseElement.textContent = gameSession.status === "lost"
     ? "Failed"
-    : gameSession.started ? "Running" : "Ready";
+    : gameSession.status === "won" ? "Complete" : gameSession.started ? "Running" : "Ready";
   const timer = plasterTimerElement.parentElement;
   timer.dataset.state = gameSession.started && gameSession.plasterRemaining <= 30 ? "warning" : "safe";
+
+  updatePurificationState();
+  purificationProgressElement.value = purificationState.progress * 100;
+  purificationAmountElement.textContent = `${Math.round(purificationState.progress * 100)}% collected`;
+  purificationPurityElement.textContent = `${Math.round(purificationState.purity)}% purity`;
+  purificationTargetElement.textContent = `Target: ${PURIFICATION_RULES.targetSide.toUpperCase()} · ${PURIFICATION_RULES.targetPurity}% · ${PURIFICATION_RULES.targetAmount.toFixed(2)} units`;
+  purificationHudElement.dataset.state = purificationState.status;
 
   for (const flask of apparatus.flasks) {
     const element = flask.side === "west" ? westTemperatureElement : eastTemperatureElement;
@@ -254,6 +310,73 @@ function updateHud() {
       ? "critical"
       : flask.temperature >= GAME_RULES.warningFlaskTemperature ? "warning" : "safe";
   }
+
+  statusElement.textContent = getApparatusStatus();
+}
+
+function updatePurificationState() {
+  const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
+  const targetChamber = apparatus.chambers.find((chamber) => chamber.side === PURIFICATION_RULES.targetSide);
+  const feed = apparatus.valves.find((valve) => valve.id === "steam");
+  const targetOutlet = apparatus.valves.find((valve) => valve.id === `${PURIFICATION_RULES.targetSide}-outlet`);
+  const otherOutlet = apparatus.valves.find((valve) => valve.id !== "steam" && valve.id !== targetOutlet.id);
+
+  purificationState.progress = Math.min(1, targetFlask.amount / PURIFICATION_RULES.targetAmount);
+  if (targetFlask.amount > 0) {
+    purificationState.purity = targetFlask.purity;
+  } else if (feed.open && targetOutlet.open && !otherOutlet.open) {
+    purificationState.purity = purifyLiquid({
+      heat: apparatus.heat,
+      feedOpen: feed.open,
+      targetOutletOpen: targetOutlet.open,
+      otherOutletOpen: otherOutlet.open,
+    }).purity;
+  } else {
+    purificationState.purity = 0;
+  }
+
+  if (gameSession.status === "won") {
+    purificationState.status = "complete";
+  } else if (targetOutlet.open && targetChamber.condensate > 0
+    && targetChamber.purity < PURIFICATION_RULES.targetPurity) {
+    purificationState.status = "rejected";
+  } else if (feed.open && (!targetOutlet.open || otherOutlet.open)) {
+    purificationState.status = "rejected";
+  } else if (feed.open && targetOutlet.open && !otherOutlet.open) {
+    purificationState.status = "isolating";
+  } else if (targetFlask.amount > 0) {
+    purificationState.status = "collecting";
+  } else {
+    purificationState.status = "ready";
+  }
+}
+
+function purifyLiquid({ heat, feedOpen, targetOutletOpen, otherOutletOpen }) {
+  const isolated = feedOpen && targetOutletOpen && !otherOutletOpen;
+  const boundedHeat = Math.max(0, Math.min(1, heat));
+  const purity = isolated
+    ? Math.round(PURIFICATION_RULES.basePurity + boundedHeat * (100 - PURIFICATION_RULES.basePurity))
+    : PURIFICATION_RULES.invalidPurity;
+
+  return {
+    type: purity >= PURIFICATION_RULES.targetPurity ? "pure" : "impure",
+    purity,
+  };
+}
+
+function addLiquid(container, incomingAmount, incomingPurity) {
+  const amountKey = container.condensate === undefined ? "amount" : "condensate";
+  const currentAmount = container[amountKey];
+  const acceptedAmount = Math.min(incomingAmount, container.capacity - currentAmount);
+  if (acceptedAmount <= 0) return 0;
+
+  const combinedAmount = currentAmount + acceptedAmount;
+  container.purity = currentAmount > 0
+    ? (container.purity * currentAmount + incomingPurity * acceptedAmount) / combinedAmount
+    : incomingPurity;
+  container[amountKey] = combinedAmount;
+  container.liquidType = container.purity >= PURIFICATION_RULES.targetPurity ? "pure" : "impure";
+  return acceptedAmount;
 }
 
 function triggerGameOver(reason) {
@@ -270,6 +393,18 @@ function triggerGameOver(reason) {
   updateHud();
 }
 
+function triggerPurificationSuccess() {
+  if (gameSession.status === "won") return;
+
+  gameSession.status = "won";
+  for (const valve of apparatus.valves) valve.open = false;
+  for (const pipe of apparatus.pipes) pipe.flowing = false;
+  statusElement.textContent = `Pure elixir isolated · ${PURIFICATION_RULES.targetSide} flask · ${Math.round(purificationState.purity)}% purity`;
+  statusElement.dataset.state = "success";
+  canvas.style.cursor = "default";
+  updateHud();
+}
+
 function getPlasterDryingProgress() {
   return 1 - gameSession.plasterRemaining / GAME_RULES.plasterDryingSeconds;
 }
@@ -277,10 +412,10 @@ function getPlasterDryingProgress() {
 function updateGame(deltaTime) {
   gameState.elapsed += deltaTime;
   gameState.pulse = Math.max(0, gameState.pulse - deltaTime * 1.5);
-  if (gameSession.status === "lost") return;
+  if (gameSession.status === "lost" || gameSession.status === "won") return;
 
   updateApparatus(deltaTime);
-  if (!gameSession.started) return;
+  if (!gameSession.started || gameSession.status === "won") return;
 
   gameSession.plasterRemaining = Math.max(0, gameSession.plasterRemaining - deltaTime);
   const overheatedFlask = apparatus.flasks.find(
@@ -306,6 +441,8 @@ function updateGame(deltaTime) {
 
 function updateApparatus(deltaTime) {
   const feed = apparatus.valves.find((valve) => valve.id === "steam");
+  const targetOutlet = apparatus.valves.find((valve) => valve.id === `${PURIFICATION_RULES.targetSide}-outlet`);
+  const otherOutlet = apparatus.valves.find((valve) => valve.id !== "steam" && valve.id !== targetOutlet.id);
   apparatus.heat = Math.max(0, Math.min(1, apparatus.heat + (feed.open ? 0.16 : -0.06) * deltaTime));
 
   for (const valve of apparatus.valves) {
@@ -313,11 +450,23 @@ function updateApparatus(deltaTime) {
     valve.angle += (targetAngle - valve.angle) * Math.min(1, deltaTime * 9);
   }
 
-  const canReceiveSteam = apparatus.chambers.some((chamber) => {
-    const outlet = apparatus.valves.find((valve) => valve.id === `${chamber.side}-outlet`);
-    const flask = apparatus.flasks.find((candidate) => candidate.side === chamber.side);
-    return chamber.condensate < chamber.capacity || (outlet.open && flask.amount < flask.capacity);
+  const condensation = purifyLiquid({
+    heat: apparatus.heat,
+    feedOpen: feed.open,
+    targetOutletOpen: targetOutlet.open,
+    otherOutletOpen: otherOutlet.open,
   });
+  const receivingSide = condensation.type === "pure"
+    ? PURIFICATION_RULES.targetSide
+    : PURIFICATION_RULES.wasteSide;
+  const receivingChamber = apparatus.chambers.find((chamber) => chamber.side === receivingSide);
+  const receivingOutlet = apparatus.valves.find((valve) => valve.id === `${receivingSide}-outlet`);
+  const receivingFlask = apparatus.flasks.find((flask) => flask.side === receivingSide);
+  const targetCanReceiveSteam = receivingChamber.condensate < receivingChamber.capacity
+    || (receivingOutlet.open && receivingFlask.amount < receivingFlask.capacity
+      && (receivingSide !== PURIFICATION_RULES.targetSide
+        || (receivingChamber.liquidType === "pure" && !otherOutlet.open)));
+  const canReceiveSteam = targetCanReceiveSteam;
   const steamRate = feed.open && canReceiveSteam && apparatus.vesselLiquid > 0
     ? Math.max(0, apparatus.heat - 0.18) * 0.08
     : 0;
@@ -325,16 +474,20 @@ function updateApparatus(deltaTime) {
   apparatus.vesselLiquid = Math.max(0, apparatus.vesselLiquid - steamProduced);
   apparatus.steamFlow = deltaTime > 0 ? steamProduced / deltaTime : 0;
 
-  for (const chamber of apparatus.chambers) {
-    chamber.condensate = Math.min(
-      chamber.capacity,
-      chamber.condensate + steamProduced * 0.5 * 0.86,
-    );
+  if (steamProduced > 0) {
+    addLiquid(receivingChamber, steamProduced * 0.86, condensation.purity);
+  }
 
+  for (const chamber of apparatus.chambers) {
     const outlet = apparatus.valves.find((valve) => valve.id === `${chamber.side}-outlet`);
     const flask = apparatus.flasks.find((candidate) => candidate.side === chamber.side);
+    const isTargetChamber = chamber.side === PURIFICATION_RULES.targetSide;
+    const canTransferTarget = !isTargetChamber
+      || (chamber.liquidType === "pure"
+        && chamber.purity >= PURIFICATION_RULES.targetPurity
+        && !otherOutlet.open);
     let transferred = 0;
-    if (outlet.open && flask.amount < flask.capacity) {
+    if (outlet.open && canTransferTarget && flask.amount < flask.capacity) {
       const thermalEfficiency = Math.max(
         0.45,
         1 - Math.max(0, flask.temperature - GAME_RULES.safeFlaskTemperature) * 0.012,
@@ -344,8 +497,14 @@ function updateApparatus(deltaTime) {
         deltaTime * (0.09 + apparatus.heat * 0.035) * thermalEfficiency,
         flask.capacity - flask.amount,
       );
+      const transferredPurity = chamber.purity;
       chamber.condensate -= transferred;
-      flask.amount += transferred;
+      if (chamber.condensate <= 0.000001) {
+        chamber.condensate = 0;
+        chamber.purity = 0;
+        chamber.liquidType = "empty";
+      }
+      addLiquid(flask, transferred, transferredPurity);
     }
 
     const wasWarning = flask.warning;
@@ -362,6 +521,14 @@ function updateApparatus(deltaTime) {
     }
   }
 
+  const targetFlask = apparatus.flasks.find((flask) => flask.side === PURIFICATION_RULES.targetSide);
+  updatePurificationState();
+  if (targetFlask.amount >= PURIFICATION_RULES.targetAmount
+    && targetFlask.purity >= PURIFICATION_RULES.targetPurity) {
+    triggerPurificationSuccess();
+    return;
+  }
+
   for (const pipe of apparatus.pipes) {
     const valve = apparatus.valves.find((candidate) => candidate.id === pipe.valveId);
     if (pipe.kind === "feed") {
@@ -369,7 +536,11 @@ function updateApparatus(deltaTime) {
     } else {
       const chamber = apparatus.chambers.find((candidate) => candidate.side === pipe.side);
       const flask = apparatus.flasks.find((candidate) => candidate.side === pipe.side);
-      pipe.flowing = valve.open && chamber.condensate > 0 && flask.amount < flask.capacity;
+      const targetLineReady = pipe.side !== PURIFICATION_RULES.targetSide
+        || (chamber.liquidType === "pure"
+          && chamber.purity >= PURIFICATION_RULES.targetPurity
+          && !otherOutlet.open);
+      pipe.flowing = valve.open && targetLineReady && chamber.condensate > 0 && flask.amount < flask.capacity;
     }
     if (pipe.flowing) {
       pipe.phase = (pipe.phase + deltaTime * pipe.speed) % 1;
@@ -1041,8 +1212,13 @@ function drawCondenser(chamber, width, height, elapsed) {
   context.clip();
 
   const liquid = context.createLinearGradient(0, y + halfHeight - liquidDepth, 0, y + halfHeight);
-  liquid.addColorStop(0, "rgb(156 215 190 / 50%)");
-  liquid.addColorStop(1, "rgb(75 146 127 / 25%)");
+  if (chamber.liquidType === "impure") {
+    liquid.addColorStop(0, "rgb(204 157 93 / 58%)");
+    liquid.addColorStop(1, "rgb(123 88 52 / 36%)");
+  } else {
+    liquid.addColorStop(0, "rgb(156 215 190 / 50%)");
+    liquid.addColorStop(1, "rgb(75 146 127 / 25%)");
+  }
   context.fillStyle = liquid;
   context.fillRect(x - halfWidth, y + halfHeight - liquidDepth, chamberWidth, liquidDepth + 4);
 
@@ -1051,7 +1227,9 @@ function drawCondenser(chamber, width, height, elapsed) {
     const bubbleY = y + halfHeight * (0.25 - index * 0.3);
     context.beginPath();
     context.arc(x + drift, bubbleY, Math.max(1.3, chamberWidth * 0.018), 0, Math.PI * 2);
-    context.fillStyle = `rgb(215 236 213 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`;
+    context.fillStyle = chamber.liquidType === "impure"
+      ? `rgb(239 194 127 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`
+      : `rgb(215 236 213 / ${apparatus.steamFlow > 0 ? 0.5 : 0.18})`;
     context.fill();
   }
   context.restore();
@@ -1120,8 +1298,13 @@ function drawCollectionFlask(flask, width, height) {
   context.clip();
   const fillHeight = (flask.amount / flask.capacity) * flaskHeight * 0.68;
   const liquid = context.createLinearGradient(0, y + halfHeight - fillHeight, 0, y + halfHeight);
-  liquid.addColorStop(0, "rgb(147 209 177 / 74%)");
-  liquid.addColorStop(1, "rgb(79 138 112 / 45%)");
+  if (flask.liquidType === "impure") {
+    liquid.addColorStop(0, "rgb(204 157 93 / 74%)");
+    liquid.addColorStop(1, "rgb(123 88 52 / 52%)");
+  } else {
+    liquid.addColorStop(0, "rgb(147 209 177 / 74%)");
+    liquid.addColorStop(1, "rgb(79 138 112 / 45%)");
+  }
   context.fillStyle = liquid;
   context.fillRect(x - halfWidth, y + halfHeight - fillHeight, flaskWidth, fillHeight + 2);
   context.restore();

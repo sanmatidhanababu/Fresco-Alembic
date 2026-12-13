@@ -10,4 +10,6 @@ The canvas includes a Renaissance dome laboratory with fresco panels, stone arch
 
 The first valve interaction starts a three-minute lime-plaster timer, with drying cracks spreading as time runs down. Flask temperatures rise with collected hot condensate and cool naturally when flow stops; readings warn at 70°C, reduce transfer efficiency above 60°C, and cause a loss at 90°C. The plaster deadline or an overheated flask ends the run.
 
-The current version is an environment and simulation foundation; advanced gameplay is not implemented yet.
+To isolate pure elixir, open the steam feed and West outlet while keeping the East outlet closed. Heat raises condensation purity from 90% to 100%; fractions below the 95% target or produced with an incorrect valve configuration are routed to the East waste condenser. Only condensate at or above 95% purity enters the West flask, and collecting 0.12 units of it completes the experiment. The HUD displays current purity and collection progress; opening both outlets or selecting East does not satisfy the target.
+
+The current version is an environment and simulation foundation with a first purification objective; other advanced gameplay is not implemented yet.
